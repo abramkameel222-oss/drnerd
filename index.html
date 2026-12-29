@@ -1,58 +1,46 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Dr Nerd — الجرعات</title>
-<meta name="description" content="Dr Nerd — حاسبة جرعات دوائية على وزن المريض، من قاعدة أدوية Dr Nerd. مرجع مساعد للطبيب.">
-<meta name="theme-color" content="#331201">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Dr Nerd">
-<link rel="manifest" href="manifest.webmanifest">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dr Nerd — التطبيق تحت المراجعة</title>
+<meta name="theme-color" content="#F8E2BD">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png">
-<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-<link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16.png">
-<link rel="stylesheet" href="css/app.css?v=8">
+<style>
+  :root{--brown:#331201;--brown-2:#5b3a22;--cream:#F8E2BD;--card:#FDF8EF;--line:#E7D6BC}
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--cream);color:var(--brown);
+    font-family:"SF Arabic","Segoe UI",Tahoma,system-ui,-apple-system,sans-serif;
+    display:flex;align-items:center;justify-content:center;padding:24px;
+  }
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:24px;
+    box-shadow:0 10px 30px rgba(51,18,1,.08);
+    max-width:420px;width:100%;padding:30px 24px 26px;text-align:center;
+  }
+  .logo{width:104px;height:104px;border-radius:50%;display:block;margin:0 auto 18px;object-fit:contain}
+  h1{font-size:23px;line-height:1.5;margin:0 0 14px;font-weight:800}
+  p{font-size:16px;line-height:1.85;margin:0 0 10px;color:var(--brown-2);font-weight:600}
+  .note{
+    margin-top:18px;padding:12px 14px;border-radius:16px;
+    background:rgba(51,18,1,.06);border:1px solid var(--line);
+    font-size:14px;line-height:1.7;color:var(--brown);font-weight:700;
+  }
+  .brand{margin-top:22px;font-size:12.5px;letter-spacing:.5px;color:#8a6a4d;font-weight:700;direction:ltr}
+</style>
 </head>
 <body>
-<div id="splash" aria-hidden="true">
-  <img src="img/logo-256.png" alt="Dr Nerd">
-  <div class="sp-name">Dr Nerd</div>
-  <div class="sp-sub">الجرعات</div>
-  <div class="sp-load"><span></span></div>
-</div>
-
-<div id="app" hidden>
-  <header id="topbar"></header>
-  <main id="view" tabindex="-1"></main>
-  <nav id="tabs" aria-label="التنقل">
-    <a href="#/home" data-tab="home">
-      <svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z"/></svg>
-      <span>الرئيسية</span>
-    </a>
-    <a href="#/search" data-tab="search">
-      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-      <span>البحث</span>
-    </a>
-    <a href="#/fav" data-tab="fav">
-      <svg viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4.2L6 21z"/></svg>
-      <span>المفضلة</span>
-    </a>
-    <a href="#/me" data-tab="me">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20c.9-3.6 3.7-5.6 7.2-5.6s6.3 2 7.2 5.6"/></svg>
-      <span>حسابي</span>
-    </a>
-  </nav>
-</div>
-
-<div id="sheet" class="sheet" hidden>
-  <div class="sheet-card">
-    <div class="sheet-title">وزن المريض</div>
-    <div class="sheet-row"><input id="sheetInput" type="number" inputmode="decimal" min="0.3" max="300" step="0.1"><span>كجم</span></div>
-    <div class="sheet-btns"><button id="sheetCancel">إلغاء</button><button id="sheetOk">احسب</button></div>
-  </div>
-</div>
-<script src="js/app.js?v=8"></script>
+  <main class="card">
+    <img class="logo" src="img/logo-256.png" alt="Dr Nerd">
+    <h1>التطبيق تحت المراجعة</h1>
+    <p>بيتم التحقق من مرجع الجرعات.</p>
+    <p>مش جاهز للاستخدام في قرار علاجي.</p>
+    <div class="note">مرجع مساعد للطبيب — القرار النهائي للطبيب المعالج</div>
+    <div class="brand">Dr Nerd</div>
+  </main>
 </body>
 </html>
