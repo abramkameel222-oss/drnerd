@@ -34,6 +34,9 @@ function cnt(v) {
 function range(a, b) {
   return Math.abs(a - b) < 1e-9 ? n(a) : n(a) + '–' + n(b);
 }
+// numbers are Latin and must never be reordered by the RTL layout
+function iso(t) { return '<span class="iso" dir="ltr">' + t + '</span>'; }
+function rangeIso(a, b) { return iso(range(a, b)); }
 function readStore(key, fallback) {
   try {
     const v = localStorage.getItem(key);
@@ -438,7 +441,7 @@ function rowCard(row) {
     <a class="card" href="#/d/${row.i}">
       <div class="cr">
         <div class="t1">${esc(row.ba)}</div>
-        <div class="t2 ltr" style="text-align:right">${esc(row.be)}</div>
+        <div class="t2 ltr" style="text-align:right">${esc(row.g)}${row.be && norm(row.be) !== norm(row.g) ? ' · ' + esc(row.be) : ''}</div>
         <div class="t3">${esc(row.f)} · ${esc(row.s)}</div>
       </div>
       <svg class="arrow" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>
@@ -569,25 +572,37 @@ async function renderResult(id) {
     doseHtml = `
       <div class="dose-card">
         <div class="dl">الجرعة المحسوبة على الوزن</div>
-        <div class="dose-big">${range(c.low, c.high)} <small>${esc(unitAr(c.unit))}</small></div>
+        <div class="dose-big">${rangeIso(c.low, c.high)} <small>${esc(unitAr(c.unit))}</small></div>
         ${regs[0].per && regs[0].per !== 'unspecified' ? `<div class="dose-freq">${esc(perAr(regs[0].per))}</div>` : ''}
-        ${ml ? `<div class="dose-sep"></div><div class="ml-line">يعني ${range(ml.low, ml.high)} مل من ${esc(f.form)} — ${esc(concText(conc, f.strength))}</div>` : ''}
+        ${ml ? `<div class="dose-sep"></div><div class="ml-line">يعني ${rangeIso(ml.low, ml.high)} مل — التركيز في السجل: <span class="ltr">${esc(f.strength)}</span></div>` : ''}
         <div class="calc-line">${esc(calcLine(regs[0], kg, c))}${f.frequency ? ' · ' + esc(f.frequency) : ''}</div>
       </div>`;
   } else if (regs.length > 1) {
+    const first = computeRegimen(regs[0], kg);
+    const firstMl = mlFor(first, conc);
+    const rest = regs.slice(1).map((reg, i) => {
+      const c = computeRegimen(reg, kg);
+      const ml = mlFor(c, conc);
+      return `<div class="reg-block">
+        <div class="rn">نظام ${n(i + 2)}${reg.route_hints && reg.route_hints.length ? ' · ' + esc(reg.route_hints.join('/')) : ''}</div>
+        <div class="rv">${rangeIso(c.low, c.high)} <small>${esc(unitAr(c.unit))}</small>${reg.per && reg.per !== 'unspecified' ? ' <small style="font-weight:700;color:var(--brown-2)">' + esc(perAr(reg.per)) + '</small>' : ''}</div>
+        ${ml ? `<div class="ml-line" style="margin-top:4px">يعني ${rangeIso(ml.low, ml.high)} مل — التركيز في السجل: <span class="ltr">${esc(f.strength)}</span></div>` : ''}
+        <div class="calc-line">${esc(calcLine(reg, kg, c))}</div>
+        ${reg.snippet ? `<div class="snippet">${esc(reg.snippet)}</div>` : ''}
+      </div>`;
+    }).join('');
     doseHtml = `
-      <div class="note-strip">${ICON.info}<div>المرجع فيه أكتر من نظام جرعة للدوا دا (${n(regs.length)} أنظمة). كل نظام محسوب لوحده على ${n(kg)} كجم — اختار النظام المناسب للحالة.</div></div>
-      ${regs.map((reg, i) => {
-        const c = computeRegimen(reg, kg);
-        const ml = mlFor(c, conc);
-        return `<div class="reg-block">
-          <div class="rn">نظام ${n(i + 1)}${reg.route_hints && reg.route_hints.length ? ' · ' + esc(reg.route_hints.join('/')) : ''}</div>
-          <div class="rv">${range(c.low, c.high)} <small>${esc(unitAr(c.unit))}</small>${reg.per && reg.per !== 'unspecified' ? ' <small style="font-weight:700;color:var(--brown-2)">' + esc(perAr(reg.per)) + '</small>' : ''}</div>
-          ${ml ? `<div class="ml-line" style="margin-top:4px">يعني ${range(ml.low, ml.high)} مل — ${esc(concText(conc, f.strength))}</div>` : ''}
-          <div class="calc-line">${esc(calcLine(reg, kg, c))}</div>
-          ${reg.snippet ? `<div class="snippet">${esc(reg.snippet)}</div>` : ''}
-        </div>`;
-      }).join('')}`;
+      <div class="note-strip">${ICON.info}<div>المرجع فيه أكتر من نظام جرعة للدوا دا (${cnt(regs.length)} أنظمة). كل نظام محسوب لوحده على ${n(kg)} كجم — اختار النظام المناسب للحالة.</div></div>
+      <div class="dose-card">
+        <div class="dl">أول نظام في المرجع — محسوب على الوزن</div>
+        <div class="dose-big">${rangeIso(first.low, first.high)} <small>${esc(unitAr(first.unit))}</small></div>
+        ${regs[0].per && regs[0].per !== 'unspecified' ? `<div class="dose-freq">${esc(perAr(regs[0].per))}</div>` : ''}
+        ${firstMl ? `<div class="dose-sep"></div><div class="ml-line">يعني ${rangeIso(firstMl.low, firstMl.high)} مل — التركيز في السجل: <span class="ltr">${esc(f.strength)}</span></div>` : ''}
+        <div class="calc-line">${esc(calcLine(regs[0], kg, first))}</div>
+        ${regs[0].snippet ? `<div class="calc-line" style="direction:ltr;text-align:left;margin-top:6px;color:var(--brown-2)">${esc(regs[0].snippet)}</div>` : ''}
+      </div>
+      <button class="more-btn" id="allRegs">عرض الأنظمة التانية (${cnt(regs.length - 1)})</button>
+      <div id="regsList" hidden style="margin-top:11px">${rest}</div>`;
   }
 
   let noWeightHtml = '';
@@ -605,7 +620,8 @@ async function renderResult(id) {
     }
     noWeightHtml = `
       <div class="lbox warn"><div class="lh">${ICON.warn}<span>مفيش جرعة محسوبة بالوزن</span></div>
-        <div class="lb">المرجع مافيهوش جرعة مرتبطة بالوزن للحالة دي، فنعرض نص الجرعة زي ما هو من غير أي حساب. (Fixed dose — not weight-based)</div></div>
+        <div class="lb">المرجع مافيهوش جرعة مرتبطة بالوزن للحالة دي، فنعرض نص الجرعة زي ما هو من غير أي حساب.</div>
+        <div class="lb ltr" style="text-align:left;font-size:12px;font-weight:700;margin-top:6px">Fixed dose — not weight-based</div></div>
       <div class="lbox raw"><div class="lh">${ICON.source}<span>نص الجرعة من المرجع</span></div>
         <div class="lb">${esc(f.dose_text || '—')}</div></div>
       ${cmp}`;
@@ -623,10 +639,10 @@ async function renderResult(id) {
   const flagHtml = flags.length ? `<div class="flags">${flags.filter((x) => flagLabels[x]).map((x) => `<span class="flag">${esc(flagLabels[x])}</span>`).join('')}</div>` : '';
 
   const boxes = [];
-  boxes.push(`<div class="ibox"><div class="il">${ICON.form}<span>الشكل</span></div><div class="iv">${esc(f.form)}</div><div class="is ltr" style="text-align:right">${esc(f.form)}</div></div>`);
+  boxes.push(`<div class="ibox"><div class="il">${ICON.form}<span>الشكل</span></div><div class="iv ltr" style="text-align:right;font-size:14px">${esc(f.form)}</div></div>`);
   boxes.push(`<div class="ibox"><div class="il">${ICON.conc}<span>التركيز</span></div><div class="iv ltr" style="text-align:right">${esc(f.strength || '—')}</div>${conc ? `<div class="is ltr" style="text-align:right">${n(conc.per)} ${esc(conc.unit)}/mL</div>` : ''}</div>`);
   boxes.push(`<div class="ibox"><div class="il">${ICON.route}<span>طريقة الإعطاء</span></div><div class="iv">${esc(f.route_ar || '—')}</div><div class="is ltr" style="text-align:right">${esc(f.route_en || '')}</div></div>`);
-  boxes.push(`<div class="ibox"><div class="il">${ICON.freq}<span>التكرار</span></div><div class="iv">${esc(f.frequency || '—')}</div><div class="is">${esc(perAr(regs[0] && regs[0].per) || '')}</div></div>`);
+  boxes.push(`<div class="ibox"><div class="il">${ICON.freq}<span>التكرار</span></div><div class="iv ltr" style="text-align:right">${esc(f.frequency || '—')}</div>${regs[0] && regs[0].per && regs[0].per !== 'unspecified' ? `<div class="is">${esc(perAr(regs[0].per))}</div>` : ''}</div>`);
 
   body.innerHTML = `
     <div class="rhead">
@@ -651,25 +667,50 @@ async function renderResult(id) {
     ${f.warnings ? `<div class="lbox"><div class="lh">${ICON.shield}<span>التحذيرات</span></div><div class="lb">${esc(f.warnings)}</div></div>` : ''}
     ${f.renal_hepatic_pregnancy ? `<div class="lbox"><div class="lh">${ICON.kidney}<span>الكلى / الكبد / الحمل</span></div><div class="lb">${esc(f.renal_hepatic_pregnancy)}</div></div>` : ''}
     ${f.note ? `<div class="lbox"><div class="lh">${ICON.note}<span>ملاحظة من المرجع</span></div><div class="lb">${esc(f.note)}</div></div>` : ''}
+    ${regs.length ? `<div class="lbox raw"><div class="lh">${ICON.source}<span>نص الجرعة الأصلي من المرجع</span></div><div class="lb">${esc(f.dose_text || '—')}</div></div>` : ''}
     ${f.source ? `<div class="lbox"><div class="lh">${ICON.source}<span>المصدر</span></div><div class="lb ltr" style="text-align:right">${esc(f.source)}</div></div>` : ''}
     <p class="disclaimer">مرجع مساعد للطبيب — القرار النهائي للطبيب المعالج</p>
   `;
 
+  const allBtn = $('#allRegs');
+  if (allBtn) allBtn.onclick = () => {
+    const list = $('#regsList');
+    const open = list.hidden;
+    list.hidden = !open;
+    allBtn.textContent = open ? 'إخفاء الأنظمة التانية' : 'عرض الأنظمة التانية (' + (regs.length - 1) + ')';
+  };
   const wt = $('#weightTag');
   if (wt) wt.onclick = () => {
-    const v = prompt('الوزن بالكيلوجرام', n(kg));
-    if (v == null) return;
-    const num = parseFloat(String(v).replace(',', '.'));
-    if (!isFinite(num) || num <= 0 || num > 300) { alert('اكتب وزن صحيح بالكيلوجرام'); return; }
-    state.weight = num;
-    writeStore(STORE.weight, num);
-    renderResult(id);
+    openWeightSheet(kg, (num) => {
+      state.weight = num;
+      writeStore(STORE.weight, num);
+      renderResult(id);
+    });
   };
+}
+
+function openWeightSheet(current, onOk) {
+  const sheet = $('#sheet'), input = $('#sheetInput');
+  if (!sheet || !input) return;
+  input.value = n(current);
+  sheet.hidden = false;
+  setTimeout(() => { input.focus(); input.select(); }, 60);
+  const close = () => { sheet.hidden = true; };
+  const ok = () => {
+    const num = parseFloat(String(input.value).replace(',', '.'));
+    if (!isFinite(num) || num <= 0 || num > 300) { input.focus(); return; }
+    close();
+    onOk(num);
+  };
+  $('#sheetCancel').onclick = close;
+  $('#sheetOk').onclick = ok;
+  input.onkeydown = (e) => { if (e.key === 'Enter') ok(); };
+  sheet.onclick = (e) => { if (e.target === sheet) close(); };
 }
 
 function perAr(per) {
   if (!per || per === 'unspecified') return '';
-  return PER_AR[per] ? 'كل ' + PER_AR[per] : '';
+  return PER_AR[per] ? 'لكل ' + PER_AR[per] : '';
 }
 function concText(conc, strength) {
   if (!conc) return '';

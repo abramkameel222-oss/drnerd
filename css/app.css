@@ -166,3 +166,17 @@ input{font-family:inherit;font-size:inherit;color:inherit}
 .kv b{font-weight:800}
 .skel{background:linear-gradient(90deg,#EFE0C8,#F8EEDD,#EFE0C8);background-size:200% 100%;animation:sh 1.2s linear infinite;border-radius:10px;height:14px}
 @keyframes sh{0%{background-position:200% 0}100%{background-position:-200% 0}}
+
+/* ---------- weight sheet ---------- */
+.iso{display:inline-block;direction:ltr;unicode-bidi:isolate}
+.sheet{position:fixed;inset:0;background:rgba(51,18,1,.45);display:flex;align-items:flex-end;justify-content:center;z-index:60;padding:16px}
+.sheet[hidden]{display:none}
+.sheet-card{width:100%;max-width:520px;background:var(--card);border-radius:22px;padding:18px 18px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(51,18,1,.25)}
+.sheet-title{font-weight:800;font-size:17px;margin-bottom:12px;text-align:center}
+.sheet-row{display:flex;align-items:center;justify-content:center;gap:8px;background:var(--bg-2);border:1px solid var(--line);border-radius:14px;padding:10px}
+.sheet-row input{width:110px;border:0;background:none;text-align:center;font-size:30px;font-weight:800;outline:none}
+.sheet-row span{font-size:14px;font-weight:700;color:var(--brown-2)}
+.sheet-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.sheet-btns button{border-radius:14px;padding:14px;font-weight:800;font-size:15px}
+#sheetOk{background:linear-gradient(180deg,var(--accent-2),var(--accent));color:#FFF6E6}
+#sheetCancel{background:var(--bg-2);color:var(--brown-2)}
