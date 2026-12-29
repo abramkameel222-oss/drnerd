@@ -458,7 +458,10 @@ function viewSearch() {
       </div>
       <div class="sfield">
         <input id="qInput" type="search" autocomplete="off" placeholder="اسم الدوا عربي أو إنجليزي" value="${esc(state.query)}" enterkeyhint="search">
-        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        <button class="clr" id="qClear" aria-label="مسح" ${state.query ? '' : 'hidden'}>
+          <svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg>
+        </button>
+        <svg class="mag" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
       </div>
     </div>
     <div class="hint">
@@ -790,7 +793,18 @@ function render() {
     setTab('search');
     view.innerHTML = viewSearch();
     const q = $('#qInput'), w = $('#wInput');
-    q.addEventListener('input', () => { state.query = q.value; state.shown = PER_PAGE; renderResults(); });
+    q.addEventListener('input', () => {
+      state.query = q.value;
+      state.shown = PER_PAGE;
+      const c = $('#qClear');
+      if (c) c.hidden = !q.value;
+      renderResults();
+    });
+    const qc = $('#qClear');
+    if (qc) qc.onclick = () => {
+      q.value = ''; state.query = ''; state.shown = PER_PAGE;
+      qc.hidden = true; q.focus(); renderResults();
+    };
     w.addEventListener('input', () => {
       const v = parseFloat(w.value.replace(',', '.'));
       if (isFinite(v) && v > 0 && v <= 300) { state.weight = v; writeStore(STORE.weight, v); renderResults(); }
