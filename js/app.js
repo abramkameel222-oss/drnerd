@@ -119,6 +119,9 @@ const state = {
   error: '',
 };
 
+// bump DATA_V whenever data/ is rebuilt so cached shards are refetched
+const DATA_V = '7';
+
 const SPECIALTIES_COMMON = ['طب الأطفال', 'المضادات', 'الجهاز الهضمي والكبد', 'القلب والباطنة', 'الجلدية', 'العظام'];
 
 /* ------------------------------------------------------------------ data */
@@ -163,8 +166,8 @@ function decodeNames(o) {
 async function boot() {
   try {
     const [cat, names] = await Promise.all([
-      fetchJSON('data/cat.json'),
-      fetchJSON('data/names.json'),
+      fetchJSON('data/cat.json?v=' + DATA_V),
+      fetchJSON('data/names.json?v=' + DATA_V),
     ]);
     state.cat = decodeCat(cat);
     state.idx = decodeNames(names);
@@ -189,7 +192,7 @@ function hideSplash() {
 async function getRow(id) {
   const sid = Math.floor(id / SHARD_SIZE);
   if (!state.shard.has(sid)) {
-    const data = await fetchJSON('data/d/' + sid + '.json');
+    const data = await fetchJSON('data/d/' + sid + '.json?v=' + DATA_V);
     state.shard.set(sid, data);
   }
   const data = state.shard.get(sid);
