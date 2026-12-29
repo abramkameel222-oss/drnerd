@@ -566,7 +566,7 @@ async function renderResult(id) {
   const regs = calc && Array.isArray(calc.regimens) ? calc.regimens : [];
   const flags = (calc && calc.flags) || [];
   const conc = concentration(f.strength);
-  const bsaish = BSA_RE.test(f.dose_text || '') || flags.indexOf('mixed_units') > -1;
+  const bsaish = BSA_RE.test(f.dose_text || '');
 
   let doseHtml = '';
   if (regs.length === 1) {
@@ -631,7 +631,7 @@ async function renderResult(id) {
   }
 
   const bsaNote = bsaish && regs.length
-    ? `<div class="note-strip">${ICON.warn}<div>الجرعة دي في المرجع مبنية على مساحة سطح الجسم (BSA) أو الـAUC أو بروتوكول خاص — الأرقام فوق محسوبة على الوزن زي ما مكتوب في النص، راجع النص الأصلي.</div></div>`
+    ? `<div class="note-strip">${ICON.warn}<div>نص الجرعة في المرجع بيذكر مساحة سطح الجسم (BSA) أو الـAUC أو بروتوكول خاص. الأرقام فوق محسوبة من الجزء المكتوب بالوزن بس — راجع النص الأصلي قبل الاعتماد.</div></div>`
     : '';
 
   const flagLabels = {

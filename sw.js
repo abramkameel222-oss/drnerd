@@ -1,6 +1,6 @@
-const CACHE = 'drnerd-v5';
+const CACHE = 'drnerd-v6';
 const SHELL = [
-  './', './index.html', './css/app.css?v=5', './js/app.js?v=5', './manifest.webmanifest',
+  './', './index.html', './css/app.css?v=6', './js/app.js?v=6', './manifest.webmanifest',
   './img/logo-128.png', './img/logo-256.png',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon-180.png',
   './icons/favicon-32.png'
