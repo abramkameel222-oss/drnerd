@@ -120,7 +120,7 @@ const state = {
 };
 
 // bump DATA_V whenever data/ is rebuilt so cached shards are refetched
-const DATA_V = '8';
+const DATA_V = '9';
 
 const SPECIALTIES_COMMON = ['طب الأطفال', 'المضادات', 'الجهاز الهضمي والكبد', 'القلب والباطنة', 'الجلدية', 'العظام'];
 
@@ -621,6 +621,9 @@ async function renderResult(id) {
     ? `<div class="note-strip">${ICON.warn}<div>ده <b>معدل تسريب</b> وريد مستمر ${esc(PER_TAG[c.mode])} — مش جرعة bolus واحدة.</div></div>` : '';
   const courseNote = (c) => (c.mode === 'course' || c.mode === 'year')
     ? `<div class="note-strip">${ICON.info}<div>دي جرعة تراكمية على ${c.mode === 'course' ? 'الكورس كله' : 'السنة'} — مش جرعة واحدة تتاخد مرة واحدة.</div></div>` : '';
+  const perFromText = (reg, c) => (reg.per_source === 'text'
+    ? `<div class="is" style="text-align:center;margin-top:2px">الفترة (${esc(PER_TAG[c.mode])}) مستخرجة من نص المرجع نفسه</div>`
+    : '');
   const mlLine = (c, ml, extra) => (ml
     ? `<div class="ml-line"${extra || ''}>يعني ${rangeIso(ml.low, ml.high)} مل ${esc(PER_TAG[c.mode])} — التركيز في السجل: <span class="ltr">${esc(f.strength)}</span></div>`
     : '');
@@ -649,7 +652,7 @@ async function renderResult(id) {
       <div class="dose-card">
         <div class="dl">${esc(MODE_HEAD[c.mode])}</div>
         <div class="dose-big">${rangeIso(c.low, c.high)} <small>${esc(unitAr(c.unit))}</small>${weightChip(kg)}</div>
-        <div class="dose-freq">${esc(PER_TAG[c.mode])}</div>
+        <div class="dose-freq">${esc(PER_TAG[c.mode])}</div>${perFromText(regs[0], c)}
         ${splitLine(c)}
         ${ml ? `<div class="dose-sep"></div>` + mlLine(c, ml) : ''}
         <div class="calc-line">${esc(calcLine(regs[0], kg, c))}${f.frequency ? ' · ' + esc(f.frequency) : ''}</div>
@@ -662,7 +665,7 @@ async function renderResult(id) {
       const ml = showMl(mlFor(c, conc));
       return `<div class="reg-block">
         <div class="rn">نظام ${n(i + 2)}${reg.route_hints && reg.route_hints.length ? ' · ' + esc(reg.route_hints.join('/')) : ''}</div>
-        <div class="rv">${rangeIso(c.low, c.high)} <small>${esc(unitAr(c.unit))}</small> <small style="font-weight:700;color:var(--brown-2)">${esc(PER_TAG[c.mode])}</small>${weightChip(kg)}</div>
+        <div class="rv">${rangeIso(c.low, c.high)} <small>${esc(unitAr(c.unit))}</small> <small style="font-weight:700;color:var(--brown-2)">${esc(PER_TAG[c.mode])}</small>${weightChip(kg)}</div>${perFromText(reg, c)}
         ${splitLine(c)}
         ${ml ? mlLine(c, ml, ' style="margin-top:4px"') : ''}
         <div class="calc-line">${esc(calcLine(reg, kg, c))}</div>
@@ -674,7 +677,7 @@ async function renderResult(id) {
       <div class="dose-card">
         <div class="dl">أول نظام في المرجع — ${esc(MODE_HEAD[first.mode])}</div>
         <div class="dose-big">${rangeIso(first.low, first.high)} <small>${esc(unitAr(first.unit))}</small>${weightChip(kg)}</div>
-        <div class="dose-freq">${esc(PER_TAG[first.mode])}</div>
+        <div class="dose-freq">${esc(PER_TAG[first.mode])}</div>${perFromText(regs[0], first)}
         ${splitLine(first)}
         ${firstMl ? `<div class="dose-sep"></div>` + mlLine(first, firstMl) : ''}
         <div class="calc-line">${esc(calcLine(regs[0], kg, first))}</div>
