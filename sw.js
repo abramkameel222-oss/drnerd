@@ -1,4 +1,4 @@
-const CACHE = 'drnerd-v1';
+const CACHE = 'drnerd-v2';
 const SHELL = [
   './', './index.html', './css/app.css', './js/app.js', './manifest.webmanifest',
   './img/logo-128.png', './img/logo-256.png',

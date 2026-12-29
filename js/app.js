@@ -27,6 +27,10 @@ function n(v) {
   if (s.indexOf('.') > -1) s = s.replace(/0+$/, '').replace(/\.$/, '');
   return s;
 }
+function cnt(v) {
+  if (v == null || !isFinite(v)) return '—';
+  return String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
 function range(a, b) {
   return Math.abs(a - b) < 1e-9 ? n(a) : n(a) + '–' + n(b);
 }
@@ -375,8 +379,8 @@ function viewHome() {
   return `
     <section class="hero">
       <div class="hero-top">
-        <div class="hero-badge">الخطوة الأولى</div>
         <div class="hero-ico"><svg viewBox="0 0 24 24"><rect x="4" y="2.5" width="16" height="19" rx="3"/><path d="M8 6.5h8M8 11h2M12 11h2M16 11h0M8 14.5h2M12 14.5h2M16 14.5h0M8 18h2M12 18h2M16 18h0"/></svg></div>
+        <div class="hero-badge">الخطوة الأولى</div>
       </div>
       <h1>احسب الجرعة</h1>
       <p>اكتب اسم الدوا والوزن، والجرعة تطلع لك على طول</p>
@@ -386,8 +390,8 @@ function viewHome() {
       </button>
     </section>
     <div class="stats">
-      <div class="stat"><b>${n(total)}</b><span>دوا في القاعدة</span></div>
-      <div class="stat"><b>${n(specs)}</b><span>تخصص</span></div>
+      <div class="stat"><b>${cnt(total)}</b><span>دوا في القاعدة</span></div>
+      <div class="stat"><b>${cnt(specs)}</b><span>تخصص</span></div>
     </div>
     <div class="sec-head"><h2>تخصصات شائعة</h2><a class="more" href="#/search">الكل</a></div>
     <div class="chips">
@@ -412,8 +416,21 @@ function commonSpecialties() {
   }
   return out.slice(0, 6);
 }
+const SPEC_SHORT = {
+  'الأمراض المعدية والمضادات الميكروبية': 'المضادات',
+  'الجهاز الهضمي والكبد': 'الجهاز الهضمي',
+  'القلب والباطنة': 'القلب والباطنة',
+  'طب الأطفال': 'طب الأطفال',
+  'الجلدية': 'الجلدية',
+  'العظام': 'العظام',
+  'الدم والأورام': 'الدم والأورام',
+  'الروماتيزم والمناعة': 'الروماتيزم',
+  'مسكنات ومحاليل وفيتامينات شائعة': 'مسكنات وفيتامينات',
+};
 function shortSpec(s) {
-  return s.replace('الجهاز الهضمي والكبد', 'الجهاز الهضمي').replace('القلب والباطنة', 'القلب والباطنة');
+  if (SPEC_SHORT[s]) return SPEC_SHORT[s];
+  const cut = s.split(' + ')[0];
+  return SPEC_SHORT[cut] || cut;
 }
 
 function rowCard(row) {
@@ -466,7 +483,7 @@ function renderResults() {
   const shown = res.rows.slice(0, state.shown);
   box.innerHTML = `
     ${res.strong ? '' : `<div class="note-strip">${ICON.info}<div>مفيش دوا مطابق تمامًا للاسم دا — دي أقرب النتايج. اتأكد من الاسم قبل ما تعتمد الجرعة.</div></div>`}
-    <div class="res-head"><span>${n(res.total)} نتيجة</span><span>الجرعة على ${n(state.weight)} كجم</span></div>
+    <div class="res-head"><span>${cnt(res.total)} نتيجة</span><span>الجرعة على ${n(state.weight)} كجم</span></div>
     <div class="cards">${shown.map(rowCard).join('')}</div>
     ${res.rows.length > shown.length ? `<button class="more-btn" id="moreBtn">عرض نتايج أكتر</button>` : ''}
     <div class="hint" style="justify-content:center;margin-top:14px">
@@ -482,7 +499,7 @@ function viewBrowse() {
   const rows = state.cat ? (state.cat.bySpecialty.get(state.specialty) || []) : [];
   const list = rows.slice(0, state.shown);
   return `
-    <div class="res-head"><span>${n(rows.length)} دوا</span><span>${esc(state.specialty)}</span></div>
+    <div class="res-head"><span>${cnt(rows.length)} دوا</span><span>${esc(state.specialty)}</span></div>
     <div class="cards">${list.map(rowCard).join('')}</div>
     ${rows.length > list.length ? `<button class="more-btn" id="moreBtn">عرض أكتر</button>` : ''}
     <p class="disclaimer">مرجع مساعد للطبيب — القرار النهائي للطبيب المعالج</p>
@@ -681,10 +698,10 @@ function viewMe() {
     </div>
     <div class="lbox">
       <div class="kv"><span>الوزن الافتراضي</span><b id="defWeight">${n(state.weight)} كجم</b></div>
-      <div class="kv"><span>أدوية في القاعدة</span><b>${n(total)}</b></div>
-      <div class="kv"><span>فيها جرعة بالوزن</span><b>${n(calcCount)}</b></div>
-      <div class="kv"><span>التخصصات</span><b>${n(state.cat ? state.cat.bySpecialty.size : 0)}</b></div>
-      <div class="kv"><span>في المفضلة</span><b>${n(state.favs.length)}</b></div>
+      <div class="kv"><span>أدوية في القاعدة</span><b>${cnt(total)}</b></div>
+      <div class="kv"><span>فيها جرعة بالوزن</span><b>${cnt(calcCount)}</b></div>
+      <div class="kv"><span>التخصصات</span><b>${cnt(state.cat ? state.cat.bySpecialty.size : 0)}</b></div>
+      <div class="kv"><span>في المفضلة</span><b>${cnt(state.favs.length)}</b></div>
     </div>
     <div class="lbox"><div class="lh">${ICON.shield}<span>تنبيه مهم</span></div>
       <div class="lb">التطبيق مرجع مساعد للطبيب. كل النصوص الطبية معروضة زي ما هي من قاعدة أدوية Dr Nerd من غير ترجمة أو تعديل، والأرقام المحسوبة مبنية على الجرعات المكتوبة صراحةً بالوزن في المرجع. القرار النهائي دايماً للطبيب المعالج.</div></div>
