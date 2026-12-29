@@ -120,7 +120,7 @@ const state = {
 };
 
 // bump DATA_V whenever data/ is rebuilt so cached shards are refetched
-const DATA_V = '7';
+const DATA_V = '8';
 
 const SPECIALTIES_COMMON = ['طب الأطفال', 'المضادات', 'الجهاز الهضمي والكبد', 'القلب والباطنة', 'الجلدية', 'العظام'];
 
@@ -278,15 +278,33 @@ function search(query) {
 /* ------------------------------------------------------------------ dose math */
 const UNIT_AR = { mg: 'مجم', g: 'جم', mcg: 'ميكروجرام', IU: 'وحدة دولية', unit: 'وحدة', ml: 'مل', mmol: 'مليمول', mgpe: 'مجم مكافئ' };
 const TO_MG = { mg: 1, g: 1000, mcg: 0.001 };
+const PER_MODE = { 'per dose': 'dose', 'per day': 'day', 'per hour': 'hour', 'per minute': 'minute', 'per course': 'course', 'per year': 'year' };
 const PER_EN = { 'per dose': '/dose', 'per day': '/day', 'per hour': '/hour', 'per minute': '/min', 'per course': '/course', 'per year': '/year' };
-const PER_AR = { 'per dose': 'الجرعة', 'per day': 'اليوم', 'per hour': 'الساعة', 'per minute': 'الدقيقة', 'per course': 'الكورس', 'per year': 'السنة' };
+const PER_TAG = { dose: 'لكل جرعة', day: 'في اليوم', hour: 'في الساعة', minute: 'في الدقيقة', course: 'على الكورس', year: 'في السنة' };
+const MODE_HEAD = {
+  dose: 'الجرعة المحسوبة على الوزن',
+  day: 'مجموع الجرعة اليومية على الوزن',
+  hour: 'معدل التسريب على الوزن',
+  minute: 'معدل التسريب على الوزن',
+  course: 'الجرعة التراكمية للكورس على الوزن',
+  year: 'الجرعة التراكمية للسنة على الوزن',
+};
+// paediatric weight-based doses are not extrapolated past this weight
+const WEIGHT_LIMIT_KG = 40;
 const unitAr = (u) => UNIT_AR[u] || u;
 
+// The record's own period decides how a number is presented, and a regimen whose
+// period the record does not state (per = unspecified) is never computed.
 function computeRegimen(reg, kg) {
   const unit = reg.unit;
+  const mode = PER_MODE[reg.per] || 'none';
+  const out = {
+    mode, unit, low: null, high: null, cap: null, capped: false,
+    per: reg.per, route_hints: reg.route_hints || [], snippet: reg.snippet || '',
+  };
+  if (mode === 'none') return out;
   let low = reg.min_per_kg * kg;
   let high = reg.max_per_kg * kg;
-  let cap = null, capped = false;
   const ma = reg.max_absolute_dose;
   if (ma && ma.value) {
     let capv = ma.value;
@@ -294,13 +312,15 @@ function computeRegimen(reg, kg) {
       const a = TO_MG[ma.unit], b = TO_MG[unit];
       capv = a && b ? (ma.value * a) / b : null;
     }
-    if (capv != null && isFinite(capv)) {
-      cap = capv;
-      if (high > cap) { high = cap; capped = true; }
-      if (low > cap) { low = cap; capped = true; }
+    if (capv != null && isFinite(capv) && capv > 0) {
+      out.cap = capv;
+      if (high > capv) { high = capv; out.capped = true; }
+      if (low > capv) { low = capv; out.capped = true; }
     }
   }
-  return { unit, low, high, cap, capped, per: reg.per, route_hints: reg.route_hints || [], snippet: reg.snippet || '' };
+  out.low = low;
+  out.high = high;
+  return out;
 }
 
 // concentration from the record's own strength string, e.g. "250 mg/5 mL" → 50 mg per mL
@@ -317,16 +337,22 @@ function concentration(strength) {
 }
 
 function mlFor(computed, conc) {
-  if (!conc) return null;
-  const cu = conc.unit === 'g' ? 'mg' : conc.unit;
-  const du = computed.unit === 'g' ? 'mg' : computed.unit;
-  if (cu !== du) return null;
-  let low = computed.low, high = computed.high, per = conc.per;
-  if (conc.unit === 'g') { low *= 1000; high *= 1000; per *= 1000; }
-  if (du === 'g') { low *= 1000; high *= 1000; }
-  if (!(per > 0)) return null;
+  if (!conc || computed.low == null) return null;
+  const toMg = (v, u) => (TO_MG[u] != null ? v * TO_MG[u] : null);
+  let low, high, per;
+  if (computed.unit === conc.unit) {
+    low = computed.low; high = computed.high; per = conc.per;
+  } else {
+    low = toMg(computed.low, computed.unit);
+    high = toMg(computed.high, computed.unit);
+    per = toMg(conc.per, conc.unit);
+  }
+  if (low == null || high == null || per == null || !(per > 0)) return null;
   return { low: low / per, high: high / per };
 }
+
+// volumes below 0.01 mL are not drawable with a normal syringe — do not print them
+function showMl(ml) { return ml && ml.high >= 0.01 ? ml : null; }
 
 function calcLine(reg, kg, computed) {
   const u = computed.unit;
@@ -337,6 +363,22 @@ function calcLine(reg, kg, computed) {
   let line = kgPart + ' ' + u + '/kg' + per + ' × ' + n(kg) + ' kg = ' + range(computed.low, computed.high) + ' ' + u;
   if (computed.capped) line += ' (max ' + n(computed.cap) + ' ' + u + ')';
   return line;
+}
+
+// how many doses a day the record's frequency string describes, when it is unambiguous
+function freqDoses(freq) {
+  const s = String(freq || '').toLowerCase();
+  const hits = [];
+  if (/(^|[^a-z])(qds|qid)([^a-z]|$)|four times|4 times|q6h|every 6 ?h/.test(s)) hits.push(4);
+  if (/(^|[^a-z])(tds|tid)([^a-z]|$)|three times|3 times|q8h|every 8 ?h/.test(s)) hits.push(3);
+  if (/(^|[^a-z])(bd|bid|bis)([^a-z]|$)|twice|2 times|q12h|every 12 ?h/.test(s)) hits.push(2);
+  if (/(^|[^a-z])(od|qd|om|nocte)([^a-z]|$)|once daily|once a day|q24h|every 24 ?h/.test(s)) hits.push(1);
+  if (!hits.length) return null;
+  return { lo: Math.min.apply(null, hits), hi: Math.max.apply(null, hits) };
+}
+
+function weightChip(kg) {
+  return `<span class="dose-kg">على وزن ${n(kg)} كجم</span>`;
 }
 
 const BSA_RE = /(\bmg\s*\/\s*m2\b|\bmg\s*\/\s*m²\b|\bBSA\b|\bAUC\b|\bm2\b|\bm²\b)/i;
@@ -566,33 +608,63 @@ async function renderResult(id) {
     };
   }
 
-  const regs = calc && Array.isArray(calc.regimens) ? calc.regimens : [];
+  const regsAll = calc && Array.isArray(calc.regimens) ? calc.regimens : [];
+  const regs = regsAll.filter((r) => PER_MODE[r.per]);
+  const skipped = regsAll.length - regs.length;
   const flags = (calc && calc.flags) || [];
   const conc = concentration(f.strength);
   const bsaish = BSA_RE.test(f.dose_text || '');
+  const paed = flags.indexOf('paediatric') > -1 || (f.specialty_ar || '') === 'طب الأطفال';
+  const tooHeavy = paed && kg > WEIGHT_LIMIT_KG;
+
+  const rateNote = (c) => (c.mode === 'hour' || c.mode === 'minute')
+    ? `<div class="note-strip">${ICON.warn}<div>ده <b>معدل تسريب</b> وريد مستمر ${esc(PER_TAG[c.mode])} — مش جرعة bolus واحدة.</div></div>` : '';
+  const courseNote = (c) => (c.mode === 'course' || c.mode === 'year')
+    ? `<div class="note-strip">${ICON.info}<div>دي جرعة تراكمية على ${c.mode === 'course' ? 'الكورس كله' : 'السنة'} — مش جرعة واحدة تتاخد مرة واحدة.</div></div>` : '';
+  const mlLine = (c, ml, extra) => (ml
+    ? `<div class="ml-line"${extra || ''}>يعني ${rangeIso(ml.low, ml.high)} مل ${esc(PER_TAG[c.mode])} — التركيز في السجل: <span class="ltr">${esc(f.strength)}</span></div>`
+    : '');
+  const splitLine = (c) => {
+    if (c.mode !== 'day') return '';
+    const fd = freqDoses(f.frequency);
+    if (!fd) return '';
+    if (fd.lo === fd.hi && fd.hi > 1) {
+      return `<div class="ml-line">يعني ${rangeIso(c.low / fd.hi, c.high / fd.hi)} ${esc(unitAr(c.unit))} لكل جرعة — مقسمة على ${n(fd.hi)} جرعات في اليوم</div>`;
+    }
+    if (fd.lo !== fd.hi) {
+      return `<div class="ml-line">المرجع بيقول الجرعة اليومية مقسمة على جرعات — راجع التكرار</div>`;
+    }
+    return '';
+  };
 
   let doseHtml = '';
-  if (regs.length === 1) {
+  if (tooHeavy) {
+    doseHtml = `<div class="lbox warn"><div class="lh">${ICON.warn}<span>الحساب متوقف — الوزن فوق حد جرعات الأطفال</span></div>
+        <div class="lb">الجرعة المرتبطة بالوزن في السجل ده جرعة أطفال، والوزن المدخل <b>${n(kg)} كجم</b> فوق حد ${n(WEIGHT_LIMIT_KG)} كجم. الحساب بالكيلو على الوزن ده بيطلع أرقام أكبر من جرعة البالغين، فمش بنعرض رقم.</div>
+        <div class="lb">راجع جرعة البالغين في نص المرجع تحت.</div></div>`;
+  } else if (regs.length === 1) {
     const c = computeRegimen(regs[0], kg);
-    const ml = mlFor(c, conc);
+    const ml = showMl(mlFor(c, conc));
     doseHtml = `
       <div class="dose-card">
-        <div class="dl">الجرعة المحسوبة على الوزن</div>
-        <div class="dose-big">${rangeIso(c.low, c.high)} <small>${esc(unitAr(c.unit))}</small></div>
-        ${regs[0].per && regs[0].per !== 'unspecified' ? `<div class="dose-freq">${esc(perAr(regs[0].per))}</div>` : ''}
-        ${ml ? `<div class="dose-sep"></div><div class="ml-line">يعني ${rangeIso(ml.low, ml.high)} مل — التركيز في السجل: <span class="ltr">${esc(f.strength)}</span></div>` : ''}
+        <div class="dl">${esc(MODE_HEAD[c.mode])}</div>
+        <div class="dose-big">${rangeIso(c.low, c.high)} <small>${esc(unitAr(c.unit))}</small>${weightChip(kg)}</div>
+        <div class="dose-freq">${esc(PER_TAG[c.mode])}</div>
+        ${splitLine(c)}
+        ${ml ? `<div class="dose-sep"></div>` + mlLine(c, ml) : ''}
         <div class="calc-line">${esc(calcLine(regs[0], kg, c))}${f.frequency ? ' · ' + esc(f.frequency) : ''}</div>
-      </div>`;
+      </div>${rateNote(c)}${courseNote(c)}`;
   } else if (regs.length > 1) {
     const first = computeRegimen(regs[0], kg);
-    const firstMl = mlFor(first, conc);
+    const firstMl = showMl(mlFor(first, conc));
     const rest = regs.slice(1).map((reg, i) => {
       const c = computeRegimen(reg, kg);
-      const ml = mlFor(c, conc);
+      const ml = showMl(mlFor(c, conc));
       return `<div class="reg-block">
         <div class="rn">نظام ${n(i + 2)}${reg.route_hints && reg.route_hints.length ? ' · ' + esc(reg.route_hints.join('/')) : ''}</div>
-        <div class="rv">${rangeIso(c.low, c.high)} <small>${esc(unitAr(c.unit))}</small>${reg.per && reg.per !== 'unspecified' ? ' <small style="font-weight:700;color:var(--brown-2)">' + esc(perAr(reg.per)) + '</small>' : ''}</div>
-        ${ml ? `<div class="ml-line" style="margin-top:4px">يعني ${rangeIso(ml.low, ml.high)} مل — التركيز في السجل: <span class="ltr">${esc(f.strength)}</span></div>` : ''}
+        <div class="rv">${rangeIso(c.low, c.high)} <small>${esc(unitAr(c.unit))}</small> <small style="font-weight:700;color:var(--brown-2)">${esc(PER_TAG[c.mode])}</small>${weightChip(kg)}</div>
+        ${splitLine(c)}
+        ${ml ? mlLine(c, ml, ' style="margin-top:4px"') : ''}
         <div class="calc-line">${esc(calcLine(reg, kg, c))}</div>
         ${reg.snippet ? `<div class="snippet">${esc(reg.snippet)}</div>` : ''}
       </div>`;
@@ -600,19 +672,20 @@ async function renderResult(id) {
     doseHtml = `
       <div class="note-strip">${ICON.info}<div>المرجع فيه أكتر من نظام جرعة للدوا دا (${cnt(regs.length)} أنظمة). كل نظام محسوب لوحده على ${n(kg)} كجم — اختار النظام المناسب للحالة.</div></div>
       <div class="dose-card">
-        <div class="dl">أول نظام في المرجع — محسوب على الوزن</div>
-        <div class="dose-big">${rangeIso(first.low, first.high)} <small>${esc(unitAr(first.unit))}</small></div>
-        ${regs[0].per && regs[0].per !== 'unspecified' ? `<div class="dose-freq">${esc(perAr(regs[0].per))}</div>` : ''}
-        ${firstMl ? `<div class="dose-sep"></div><div class="ml-line">يعني ${rangeIso(firstMl.low, firstMl.high)} مل — التركيز في السجل: <span class="ltr">${esc(f.strength)}</span></div>` : ''}
+        <div class="dl">أول نظام في المرجع — ${esc(MODE_HEAD[first.mode])}</div>
+        <div class="dose-big">${rangeIso(first.low, first.high)} <small>${esc(unitAr(first.unit))}</small>${weightChip(kg)}</div>
+        <div class="dose-freq">${esc(PER_TAG[first.mode])}</div>
+        ${splitLine(first)}
+        ${firstMl ? `<div class="dose-sep"></div>` + mlLine(first, firstMl) : ''}
         <div class="calc-line">${esc(calcLine(regs[0], kg, first))}</div>
         ${regs[0].snippet ? `<div class="calc-line" style="direction:ltr;text-align:left;margin-top:6px;color:var(--brown-2)">${esc(regs[0].snippet)}</div>` : ''}
-      </div>
+      </div>${rateNote(first)}${courseNote(first)}
       <button class="more-btn" id="allRegs">عرض الأنظمة التانية (${cnt(regs.length - 1)})</button>
       <div id="regsList" hidden style="margin-top:11px">${rest}</div>`;
   }
 
   let noWeightHtml = '';
-  if (!regs.length) {
+  if (!regs.length && !tooHeavy) {
     const abs = absoluteFromDetail(f.dose_detail);
     let cmp = '';
     if (abs && kg > 0) {
@@ -624,14 +697,25 @@ async function renderResult(id) {
         <div class="lb ltr" style="text-align:right">${n(abs.value)} ${esc(abs.unit)}${abs.per === 'day' ? '/day' : ''} ÷ ${n(kg)} kg = <b>${n(perKg)} mg/kg</b>${abs.per === 'day' ? '/day' : ''}</div>
         <div class="lb" style="font-size:12px;color:var(--brown-3)">ده رقم حسابي للمقارنة بس — الجرعة الموصى بها فوق مش بتتغير.</div></div>`;
     }
+    const why = regsAll.length
+      ? 'المرجع مش محدد الفترة اللي الجرعة بتتطبق عليها (لكل جرعة / في اليوم / معدل تسريب)، فمش بنحسبها بالوزن — بنعرض النص زي ما هو.'
+      : 'المرجع مافيهوش جرعة مرتبطة بالوزن للحالة دي، فنعرض نص الجرعة زي ما هو من غير أي حساب.';
     noWeightHtml = `
-      <div class="lbox warn"><div class="lh">${ICON.warn}<span>مفيش جرعة محسوبة بالوزن</span></div>
-        <div class="lb">المرجع مافيهوش جرعة مرتبطة بالوزن للحالة دي، فنعرض نص الجرعة زي ما هو من غير أي حساب.</div>
-        <div class="lb ltr" style="text-align:left;font-size:12px;font-weight:700;margin-top:6px">Fixed dose — not weight-based</div></div>
+      <div class="lbox warn"><div class="lh">${ICON.warn}<span>${regsAll.length ? 'المرجع مش محدد — مفيش حساب بالوزن' : 'مفيش جرعة محسوبة بالوزن'}</span></div>
+        <div class="lb">${why}</div>
+        <div class="lb ltr" style="text-align:left;font-size:12px;font-weight:700;margin-top:6px">${regsAll.length ? 'Period not stated in the record — not calculated' : 'Fixed dose — not weight-based'}</div></div>
       <div class="lbox raw"><div class="lh">${ICON.source}<span>نص الجرعة من المرجع</span></div>
         <div class="lb">${esc(f.dose_text || '—')}</div></div>
       ${cmp}`;
   }
+
+  const comboNote = (flags.indexOf('combination_product') > -1 && regs.length && !tooHeavy)
+    ? `<div class="note-strip">${ICON.warn}<div>منتج مركّب: الرقم فوق محسوب على المكوّن المذكور في نص المرجع (شوف النص تحت)، مش على مجموع المكوّنين.</div></div>`
+    : '';
+
+  const skippedNote = (skipped && regs.length && !tooHeavy)
+    ? `<div class="note-strip">${ICON.warn}<div>فيه ${cnt(skipped)} نظام في المرجع مش محدد الفترة بتاعته (لكل جرعة / في اليوم / معدل تسريب) — مش محسوب ومتعرض في نص المرجع تحت.</div></div>`
+    : '';
 
   const bsaNote = bsaish && regs.length
     ? `<div class="note-strip">${ICON.warn}<div>نص الجرعة في المرجع بيذكر مساحة سطح الجسم (BSA) أو الـAUC أو بروتوكول خاص. الأرقام فوق محسوبة من الجزء المكتوب بالوزن بس — راجع النص الأصلي قبل الاعتماد.</div></div>`
@@ -648,7 +732,7 @@ async function renderResult(id) {
   boxes.push(`<div class="ibox"><div class="il">${ICON.form}<span>الشكل</span></div><div class="iv" dir="auto" style="text-align:right;font-size:14px">${esc(f.form)}</div></div>`);
   boxes.push(`<div class="ibox"><div class="il">${ICON.conc}<span>التركيز</span></div><div class="iv ltr" style="text-align:right">${esc(f.strength || '—')}</div>${conc ? `<div class="is ltr" style="text-align:right">${n(conc.per)} ${esc(conc.unit)}/mL</div>` : ''}</div>`);
   boxes.push(`<div class="ibox"><div class="il">${ICON.route}<span>طريقة الإعطاء</span></div><div class="iv">${esc(f.route_ar || '—')}</div><div class="is ltr" style="text-align:right">${esc(f.route_en || '')}</div></div>`);
-  boxes.push(`<div class="ibox"><div class="il">${ICON.freq}<span>التكرار</span></div><div class="iv ltr" style="text-align:right">${esc(f.frequency || '—')}</div>${regs[0] && regs[0].per && regs[0].per !== 'unspecified' ? `<div class="is">${esc(perAr(regs[0].per))}</div>` : ''}</div>`);
+  boxes.push(`<div class="ibox"><div class="il">${ICON.freq}<span>التكرار</span></div><div class="iv ltr" style="text-align:right">${esc(f.frequency || '—')}</div>${regs[0] ? `<div class="is">${esc(PER_TAG[PER_MODE[regs[0].per]])}</div>` : ''}</div>`);
 
   body.innerHTML = `
     <div class="rhead">
@@ -664,6 +748,8 @@ async function renderResult(id) {
     </div>
     ${flagHtml}
     ${doseHtml}
+    ${comboNote}
+    ${skippedNote}
     ${bsaNote}
     ${noWeightHtml}
     <div class="grid2">
@@ -715,8 +801,8 @@ function openWeightSheet(current, onOk) {
 }
 
 function perAr(per) {
-  if (!per || per === 'unspecified') return '';
-  return PER_AR[per] ? 'لكل ' + PER_AR[per] : '';
+  const m = PER_MODE[per];
+  return m ? PER_TAG[m] : '';
 }
 function concText(conc, strength) {
   if (!conc) return '';
@@ -862,6 +948,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     state, search, decodeCat, decodeNames, computeRegimen, calcLine, concentration,
     mlFor, skel, norm, absoluteFromDetail, n, range, perAr, concText, BSA_RE,
+    PER_MODE, PER_TAG, MODE_HEAD, WEIGHT_LIMIT_KG, freqDoses, unitAr, renderResult, boot,
   };
 } else {
   window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
