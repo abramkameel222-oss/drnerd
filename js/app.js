@@ -642,7 +642,7 @@ async function renderResult(id) {
   const flagHtml = flags.length ? `<div class="flags">${flags.filter((x) => flagLabels[x]).map((x) => `<span class="flag">${esc(flagLabels[x])}</span>`).join('')}</div>` : '';
 
   const boxes = [];
-  boxes.push(`<div class="ibox"><div class="il">${ICON.form}<span>الشكل</span></div><div class="iv ltr" style="text-align:right;font-size:14px">${esc(f.form)}</div></div>`);
+  boxes.push(`<div class="ibox"><div class="il">${ICON.form}<span>الشكل</span></div><div class="iv" dir="auto" style="text-align:right;font-size:14px">${esc(f.form)}</div></div>`);
   boxes.push(`<div class="ibox"><div class="il">${ICON.conc}<span>التركيز</span></div><div class="iv ltr" style="text-align:right">${esc(f.strength || '—')}</div>${conc ? `<div class="is ltr" style="text-align:right">${n(conc.per)} ${esc(conc.unit)}/mL</div>` : ''}</div>`);
   boxes.push(`<div class="ibox"><div class="il">${ICON.route}<span>طريقة الإعطاء</span></div><div class="iv">${esc(f.route_ar || '—')}</div><div class="is ltr" style="text-align:right">${esc(f.route_en || '')}</div></div>`);
   boxes.push(`<div class="ibox"><div class="il">${ICON.freq}<span>التكرار</span></div><div class="iv ltr" style="text-align:right">${esc(f.frequency || '—')}</div>${regs[0] && regs[0].per && regs[0].per !== 'unspecified' ? `<div class="is">${esc(perAr(regs[0].per))}</div>` : ''}</div>`);
