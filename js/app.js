@@ -1,4 +1,4 @@
-/* Dr Nerd — الجرعات
+/* Dr Nerd — doses
    PWA dose calculator over the verified Dr Nerd drug database.
    Medical text is shown verbatim from the source records; numbers are only
    computed from explicit mg/kg (or similar) values present in the record. */
@@ -10,6 +10,9 @@ const PER_PAGE = 24;
 const MAX_RESULTS = 40;
 const STORE = {
   weight: 'drnerd.weight',
+  age: 'drnerd.age',
+  ageUnit: 'drnerd.ageunit',
+  ageCat: 'drnerd.agecat',
   recents: 'drnerd.recents',
   favs: 'drnerd.favs',
 };
@@ -108,6 +111,12 @@ const state = {
   cat: null,        // { rows:[{ba,be,g,f,s,sp,c}], bySpecialty:Map }
   idx: null,        // decoded name index
   weight: readStore(STORE.weight, 16),
+  ageMonths: readStore(STORE.age, null),   // null = not entered
+  ageUnit: readStore(STORE.ageUnit, 'mo'),
+  ageCat: readStore(STORE.ageCat, ''),
+  letter: '',
+  list: [],
+  multi: [],
   query: '',
   results: [],
   specialty: '',
@@ -120,9 +129,8 @@ const state = {
 };
 
 // bump DATA_V whenever data/ is rebuilt so cached shards are refetched
-const DATA_V = '9';
+const DATA_V = '10';
 
-const SPECIALTIES_COMMON = ['طب الأطفال', 'المضادات', 'الجهاز الهضمي والكبد', 'القلب والباطنة', 'الجلدية', 'العظام'];
 
 /* ------------------------------------------------------------------ data */
 async function fetchJSON(url) {
@@ -137,12 +145,18 @@ function decodeCat(cat) {
   const w = cat.w, nf = f.length, total = cat.c.length;
   const rows = new Array(total);
   const bySpecialty = new Map();
+  const specMerge = cat.sg || {};
+  const canonRaw = cat.g || '';
   for (let i = 0; i < total; i++) {
     const base = i * w * nf;
     const vals = new Array(nf);
     for (let k = 0; k < nf; k++) vals[k] = dicts[k][parseInt(cat.r.substr(base + k * w, w), 36)];
     const row = { i, ba: vals[0], be: vals[1], g: vals[2], f: vals[3], s: vals[4], sp: vals[5], c: cat.c[i] === '1' };
     row.nba = norm(row.ba); row.nbe = norm(row.be); row.ng = norm(row.g);
+    row.canon = canonRaw ? parseInt(canonRaw.substr(i * 4, 4), 36) : i;
+    row.multi = !!(cat.mc && cat.mc[i] === '1');
+    const merged = specMerge[String(row.canon)];
+    row.specs = merged ? merged.map((x) => dicts[5][x]) : [row.sp];
     rows[i] = row;
     if (!bySpecialty.has(row.sp)) bySpecialty.set(row.sp, []);
     bySpecialty.get(row.sp).push(row);
@@ -171,6 +185,14 @@ async function boot() {
     ]);
     state.cat = decodeCat(cat);
     state.idx = decodeNames(names);
+    const byCanon = new Map();
+    state.cat.rows.forEach((r) => { if (!byCanon.has(r.canon)) byCanon.set(r.canon, r); });
+    state.list = [...byCanon.values()].sort((a, b) => {
+      const x = (a.be || a.ba || '').trim().toLowerCase();
+      const y = (b.be || b.ba || '').trim().toLowerCase();
+      return x.localeCompare(y);
+    });
+    state.multi = state.cat.rows.map((r) => r.multi);
     state.loading = false;
     $('#app').hidden = false;
     hideSplash();
@@ -268,26 +290,36 @@ function search(query) {
     list.push([id, final]);
   }
   list.sort((a, b) => b[1] - a[1] || (rows[b[0]].c - rows[a[0]].c) || a[0] - b[0]);
+  // one card per merged drug: keep the best-scoring record of each canonical card
+  const seen = new Set();
+  const cards = [];
+  for (const x of list) {
+    const canon = rows[x[0]].canon;
+    if (seen.has(canon)) continue;
+    seen.add(canon);
+    cards.push(rows[x[0]]);
+    if (cards.length >= MAX_RESULTS) break;
+  }
   return {
-    rows: list.slice(0, MAX_RESULTS).map((x) => rows[x[0]]),
-    total: list.length,
+    rows: cards,
+    total: seen.size,
     strong: best >= 700,
   };
 }
 
 /* ------------------------------------------------------------------ dose math */
-const UNIT_AR = { mg: 'مجم', g: 'جم', mcg: 'ميكروجرام', IU: 'وحدة دولية', unit: 'وحدة', ml: 'مل', mmol: 'مليمول', mgpe: 'مجم مكافئ' };
+const UNIT_AR = { mg: 'mg', g: 'g', mcg: 'mcg', IU: 'IU', unit: 'units', ml: 'mL', mmol: 'mmol', mgpe: 'mg eq' };
 const TO_MG = { mg: 1, g: 1000, mcg: 0.001 };
 const PER_MODE = { 'per dose': 'dose', 'per day': 'day', 'per hour': 'hour', 'per minute': 'minute', 'per course': 'course', 'per year': 'year' };
 const PER_EN = { 'per dose': '/dose', 'per day': '/day', 'per hour': '/hour', 'per minute': '/min', 'per course': '/course', 'per year': '/year' };
-const PER_TAG = { dose: 'لكل جرعة', day: 'في اليوم', hour: 'في الساعة', minute: 'في الدقيقة', course: 'على الكورس', year: 'في السنة' };
+const PER_TAG = { dose: 'per dose', day: 'per day', hour: 'per hour', minute: 'per minute', course: 'per course', year: 'per year' };
 const MODE_HEAD = {
-  dose: 'الجرعة المحسوبة على الوزن',
-  day: 'مجموع الجرعة اليومية على الوزن',
-  hour: 'معدل التسريب على الوزن',
-  minute: 'معدل التسريب على الوزن',
-  course: 'الجرعة التراكمية للكورس على الوزن',
-  year: 'الجرعة التراكمية للسنة على الوزن',
+  dose: 'Calculated dose',
+  day: 'Calculated daily total',
+  hour: 'Calculated infusion rate',
+  minute: 'Calculated infusion rate',
+  course: 'Cumulative course dose',
+  year: 'Cumulative yearly dose',
 };
 // paediatric weight-based doses are not extrapolated past this weight
 const WEIGHT_LIMIT_KG = 40;
@@ -378,7 +410,7 @@ function freqDoses(freq) {
 }
 
 function weightChip(kg) {
-  return `<span class="dose-kg">على وزن ${n(kg)} كجم</span>`;
+  return `<span class="dose-kg">on ${n(kg)} kg</span>`;
 }
 
 const BSA_RE = /(\bmg\s*\/\s*m2\b|\bmg\s*\/\s*m²\b|\bBSA\b|\bAUC\b|\bm2\b|\bm²\b)/i;
@@ -395,20 +427,49 @@ function absoluteFromDetail(detail) {
 }
 
 /* ------------------------------------------------------------------ views */
+const SPEC_EN = {
+  'التخدير': 'Anaesthesia',
+  'القلب والباطنة': 'Cardiology & Internal Medicine',
+  'مسكنات ومحاليل وفيتامينات شائعة': 'Analgesics, Fluids & Vitamins',
+  'الأسنان والفم': 'Dentistry & Oral',
+  'الجلدية': 'Dermatology',
+  'الأنف والأذن والحنجرة': 'ENT',
+  'الجراحة': 'Surgery',
+  'الطوارئ والعناية المركزة': 'Emergency & Critical Care',
+  'الغدد والسكر': 'Endocrine & Diabetes',
+  'النسا والتوليد': 'Obstetrics & Gynaecology',
+  'الروماتيزم والمناعة': 'Rheumatology & Immunology',
+  'الجهاز الهضمي والكبد': 'Gastroenterology & Hepatology',
+  'الدم والأورام': 'Haematology & Oncology',
+  'الأمراض المعدية والمضادات الميكروبية': 'Infectious Diseases & Antimicrobials',
+  'العيون': 'Ophthalmology',
+  'الكلى': 'Nephrology',
+  'الأعصاب': 'Neurology',
+  'العظام': 'Orthopaedics',
+  'طب الأطفال': 'Paediatrics',
+  'النفسية': 'Psychiatry',
+  'الصدر والجهاز التنفسي': 'Pulmonology',
+  'المسالك البولية': 'Urology',
+};
+function specEn(s) {
+  return String(s || '').split(' + ').map((part) => SPEC_EN[part] || part).join(' + ');
+}
+const SPECIALTIES_COMMON = ['طب الأطفال', 'الأمراض المعدية والمضادات الميكروبية', 'الجهاز الهضمي والكبد', 'القلب والباطنة', 'الجلدية', 'العظام'];
+
 function setTopbar(html) { $('#topbar').innerHTML = html; }
 
 function topbarBrand() {
   setTopbar(`
     <a class="brand" href="#/home">
       <img src="img/logo-128.png" alt="">
-      <div><div class="bn">Dr Nerd</div><div class="bs">الجرعات — مرجع سريع للطبيب</div></div>
+      <div><div class="bn">Dr Nerd</div><div class="bs">Dosing reference</div></div>
     </a>
   `);
 }
 
 function topbarPage(title, opts = {}) {
   setTopbar(`
-    <button class="icon-btn" id="backBtn" aria-label="رجوع">
+    <button class="icon-btn" id="backBtn" aria-label="Back">
       <svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>
     </button>
     <h1 class="page-title">${esc(title)}</h1>
@@ -418,143 +479,133 @@ function topbarPage(title, opts = {}) {
   if (b) b.onclick = () => { history.length > 1 ? history.back() : (location.hash = '#/home'); };
 }
 
-function viewHome() {
-  topbarBrand();
-  const total = state.cat ? state.cat.rows.length : 13330;
-  const specs = state.cat ? state.cat.bySpecialty.size : 29;
-  const recents = state.recents.map((id) => state.cat && state.cat.rows[id]).filter(Boolean).slice(0, 4);
-  const common = commonSpecialties();
-  return `
-    <section class="hero">
-      <div class="hero-top">
-        <div class="hero-ico"><svg viewBox="0 0 24 24"><rect x="4" y="2.5" width="16" height="19" rx="3"/><path d="M8 6.5h8M8 11h2M12 11h2M16 11h0M8 14.5h2M12 14.5h2M16 14.5h0M8 18h2M12 18h2M16 18h0"/></svg></div>
-        <div class="hero-badge">الخطوة الأولى</div>
-      </div>
-      <h1>احسب الجرعة</h1>
-      <p>اكتب اسم الدوا والوزن، والجرعة تطلع لك على طول</p>
-      <button class="hero-btn" id="startBtn">
-        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-        ابدأ الحساب
-      </button>
-    </section>
-    <div class="stats">
-      <div class="stat"><b>${cnt(total)}</b><span>دوا في القاعدة</span></div>
-      <div class="stat"><b>${cnt(specs)}</b><span>تخصص</span></div>
-    </div>
-    <div class="sec-head"><h2>تخصصات شائعة</h2><a class="more" href="#/search">الكل</a></div>
-    <div class="chips">
-      ${common.map((s) => `<button class="chip" data-spec="${esc(s)}">${esc(shortSpec(s))}</button>`).join('')}
-    </div>
-    ${recents.length ? `
-      <div class="sec-head"><h2>آخر ما فتحته</h2></div>
-      <div class="cards">
-        ${recents.map(rowCard).join('')}
-      </div>` : ''}
-    <p class="disclaimer">مرجع مساعد للطبيب — القرار النهائي للطبيب المعالج</p>
-  `;
+const AGE_CATS = [
+  ['newborn', 'Newborn (under 1 month)', 'neonate'],
+  ['infant', 'Infant (under 1 year)', 'infant'],
+  ['child', 'Child (1–17 years)', 'child'],
+  ['adult', 'Adult (18–64 years)', 'adult'],
+  ['geriatric', 'Geriatric (65+ years)', 'adult'],
+];
+function ageCatLabel(key) {
+  const hit = AGE_CATS.find((x) => x[0] === key);
+  return hit ? hit[1] : 'Not selected';
 }
-
-function commonSpecialties() {
-  if (!state.cat) return [];
-  const all = [...state.cat.bySpecialty.keys()].filter((s) => s.indexOf('+') === -1);
-  const out = [];
-  for (const want of SPECIALTIES_COMMON) {
-    const hit = all.find((s) => s.indexOf(want) > -1 || want.indexOf(s) > -1);
-    if (hit && out.indexOf(hit) === -1) out.push(hit);
-  }
-  return out.slice(0, 6);
+function patientCategory() {
+  const hit = AGE_CATS.find((x) => x[0] === state.ageCat);
+  if (hit) return hit[2];
+  return state.weight > WEIGHT_LIMIT_KG ? 'adult' : 'child';
 }
-const SPEC_SHORT = {
-  'الأمراض المعدية والمضادات الميكروبية': 'المضادات',
-  'الجهاز الهضمي والكبد': 'الجهاز الهضمي',
-  'القلب والباطنة': 'القلب والباطنة',
-  'طب الأطفال': 'طب الأطفال',
-  'الجلدية': 'الجلدية',
-  'العظام': 'العظام',
-  'الدم والأورام': 'الدم والأورام',
-  'الروماتيزم والمناعة': 'الروماتيزم',
-  'مسكنات ومحاليل وفيتامينات شائعة': 'مسكنات وفيتامينات',
-};
-function shortSpec(s) {
-  if (SPEC_SHORT[s]) return SPEC_SHORT[s];
-  const cut = s.split(' + ')[0];
-  return SPEC_SHORT[cut] || cut;
+function patientLine() {
+  const parts = [`${n(state.weight)} kg`];
+  if (state.ageCat) parts.push(ageCatLabel(state.ageCat).replace(/ \(.*\)/, ''));
+  return parts.join(' · ');
 }
 
 function rowCard(row) {
+  const multi = state.multi && state.multi[row.i];
   return `
-    <a class="card" href="#/d/${row.i}">
+    <a class="card" href="#/d/${row.canon}">
       <div class="cr">
-        <div class="t1">${esc(row.ba)}</div>
-        <div class="t2 ltr" style="text-align:right">${esc(row.g)}${row.be && norm(row.be) !== norm(row.g) ? ' · ' + esc(row.be) : ''}</div>
-        <div class="t3">${esc(row.f)} · ${esc(row.s)}</div>
+        <div class="t1">${esc(row.be || row.ba)}</div>
+        <div class="t2">${esc(row.g)}</div>
+        <div class="t3">${esc(row.s || '')}${multi ? ' · <span class="badge">Multiple concentrations</span>' : ''}</div>
       </div>
       <svg class="arrow" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>
     </a>`;
 }
 
-function viewSearch() {
-  topbarPage('احسب الجرعة');
+const LETTERS = ['#', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'];
+
+function viewHome() {
+  topbarBrand();
+  const rows = state.list || [];
+  const specs = state.cat ? [...state.cat.bySpecialty.keys()].sort((a, b) => specEn(a).localeCompare(specEn(b))) : [];
   return `
-    <div class="searchbar">
-      <div class="wfield">
-        <label for="wInput">الوزن</label>
-        <div class="wrow"><input id="wInput" type="number" inputmode="decimal" min="0.3" max="250" step="0.1" value="${n(state.weight)}"><span class="kg">كجم</span></div>
+    <div class="pbar">
+      <div class="pf">
+        <label for="ageSel">Patient</label>
+        <select id="ageSel">
+          <option value="">Not selected</option>
+          ${AGE_CATS.map(([k, label]) => `<option value="${k}"${state.ageCat === k ? ' selected' : ''}>${esc(label)}</option>`).join('')}
+        </select>
       </div>
+      <div class="pf w">
+        <label for="wInput">Weight</label>
+        <div class="wrow"><input id="wInput" type="number" inputmode="decimal" min="0.3" max="250" step="0.1" value="${n(state.weight)}"><span class="kg">kg</span></div>
+      </div>
+    </div>
+    <div class="searchbar">
       <div class="sfield">
-        <input id="qInput" type="search" autocomplete="off" placeholder="اسم الدوا عربي أو إنجليزي" value="${esc(state.query)}" enterkeyhint="search">
-        <button class="clr" id="qClear" aria-label="مسح" ${state.query ? '' : 'hidden'}>
+        <input id="qInput" type="search" autocomplete="off" placeholder="Search trade or generic name" value="${esc(state.query)}" enterkeyhint="search">
+        <button class="clr" id="qClear" aria-label="Clear" ${state.query ? '' : 'hidden'}>
           <svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg>
         </button>
         <svg class="mag" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
       </div>
     </div>
-    <div class="hint">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h0"/></svg>
-      بتكتب عربي أو إنجليزي — مش لازم الاسم مظبوط
+    <div class="filterbar">
+      <select id="specSel">
+        <option value="">All specialties</option>
+        ${specs.map((s) => `<option value="${esc(s)}"${state.specialty === s ? ' selected' : ''}>${esc(specEn(s))}</option>`).join('')}
+      </select>
     </div>
-    <div id="results"></div>
+    <div class="letters" id="letters">
+      ${LETTERS.map((l) => `<button class="letter${state.letter === l ? ' on' : ''}" data-letter="${l}">${l}</button>`).join('')}
+    </div>
+    <div id="list"></div>
+    <p class="disclaimer">Reference aid only — the treating physician makes the final decision.</p>
   `;
+}
+
+function renderList() {
+  const box = $('#list');
+  if (!box) return;
+  const q = state.query.trim();
+  if (q.length >= 2) { renderResults(); return; }
+  let rows = state.list || [];
+  if (state.specialty) rows = rows.filter((r) => (r.specs || [r.sp]).indexOf(state.specialty) > -1);
+  if (state.letter) {
+    rows = rows.filter((r) => {
+      const ch = (r.be || r.ba || '').trim().charAt(0).toUpperCase();
+      return state.letter === '#' ? !/[A-Z]/.test(ch) : ch === state.letter;
+    });
+  }
+  if (!rows.length) { box.innerHTML = `<div class="empty">No drugs in this selection.</div>`; return; }
+  const shown = rows.slice(0, state.shown);
+  box.innerHTML = `
+    <div class="res-head"><span>${cnt(rows.length)} drug${rows.length === 1 ? '' : 's'}</span><span>${esc(state.specialty ? specEn(state.specialty) : 'All')}</span></div>
+    <div class="cards">${shown.map(rowCard).join('')}</div>
+    ${rows.length > shown.length ? `<button class="more-btn" id="moreBtn">Show more</button>` : ''}`;
+  const more = $('#moreBtn');
+  if (more) more.onclick = () => { state.shown += PER_PAGE * 2; renderList(); };
 }
 
 function renderResults() {
-  const box = $('#results');
+  const box = $('#list');
   if (!box) return;
   const q = state.query.trim();
-  if (q.length < 2) {
-    box.innerHTML = `<div class="empty">اكتب أول حرفين من اسم الدوا<br><span style="font-size:12.5px">مثال: اموكس، بروفين، Panadol</span></div>`;
-    return;
-  }
+  if (q.length < 2) { renderList(); return; }
   const res = search(q);
   state.results = res.rows;
   if (!res.rows.length) {
-    box.innerHTML = `<div class="empty">مفيش دوا بالاسم دا في القاعدة.<br><span style="font-size:12.5px">جرّب تكتب جزء من الاسم أو الاسم العلمي.</span></div>`;
+    box.innerHTML = `<div class="empty">No drug with that name.<br><span style="font-size:12.5px">Try part of the name or the generic name.</span></div>`;
     return;
   }
-  const shown = res.rows.slice(0, state.shown);
   box.innerHTML = `
-    ${res.strong ? '' : `<div class="note-strip">${ICON.info}<div>مفيش دوا مطابق تمامًا للاسم دا — دي أقرب النتايج. اتأكد من الاسم قبل ما تعتمد الجرعة.</div></div>`}
-    <div class="res-head"><span>${cnt(res.total)} نتيجة</span><span>الجرعة على ${n(state.weight)} كجم</span></div>
-    <div class="cards">${shown.map(rowCard).join('')}</div>
-    ${res.rows.length > shown.length ? `<button class="more-btn" id="moreBtn">عرض نتايج أكتر</button>` : ''}
-    <div class="hint" style="justify-content:center;margin-top:14px">
-      <svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
-      النتيجة مبنية على نص الجرعة في المرجع — مش تخمين
-    </div>`;
-  const more = $('#moreBtn');
-  if (more) more.onclick = () => { state.shown += PER_PAGE; renderResults(); };
+    ${res.strong ? '' : `<div class="note-strip">${ICON.info}<div>No exact match — closest results. Check the name before relying on the dose.</div></div>`}
+    <div class="res-head"><span>${cnt(res.total)} result${res.total === 1 ? '' : 's'}</span><span>${esc(patientLine())}</span></div>
+    <div class="cards">${res.rows.map(rowCard).join('')}</div>`;
 }
 
-function viewBrowse() {
-  topbarPage(shortSpec(state.specialty) || 'الكل');
-  const rows = state.cat ? (state.cat.bySpecialty.get(state.specialty) || []) : [];
-  const list = rows.slice(0, state.shown);
-  return `
-    <div class="res-head"><span>${cnt(rows.length)} دوا</span><span>${esc(state.specialty)}</span></div>
-    <div class="cards">${list.map(rowCard).join('')}</div>
-    ${rows.length > list.length ? `<button class="more-btn" id="moreBtn">عرض أكتر</button>` : ''}
-    <p class="disclaimer">مرجع مساعد للطبيب — القرار النهائي للطبيب المعالج</p>
-  `;
+function viewResultShell(id) {
+  topbarPage('Drug', {
+    right: `<button class="icon-btn" id="favBtn" aria-label="Save">${ICON.star}</button>`,
+  });
+  return `<div id="resultBody">
+    <div class="skel" style="height:34px;width:55%;margin:10px 0 12px"></div>
+    <div class="skel" style="height:120px;margin-bottom:12px"></div>
+    <div class="skel" style="height:64px;margin-bottom:12px"></div>
+  </div>`;
 }
 
 const ICON = {
@@ -572,8 +623,8 @@ const ICON = {
 };
 
 function viewResultShell(id) {
-  topbarPage('النتيجة', {
-    right: `<button class="icon-btn" id="favBtn" aria-label="المفضلة">${ICON.star}</button>`,
+  topbarPage('Result', {
+    right: `<button class="icon-btn" id="favBtn" aria-label="Save">${ICON.star}</button>`,
   });
   return `<div id="resultBody">
     <div class="skel" style="height:34px;width:55%;margin:10px 0 12px"></div>
@@ -589,12 +640,12 @@ async function renderResult(id) {
   try {
     rec = await getRow(id);
   } catch (e) {
-    body.innerHTML = `<div class="err">مش قادر أجيب تفاصيل الدوا — اتأكد إن النت شغال وجرّب تاني.</div>`;
+    body.innerHTML = `<div class="err">Could not load this drug. Check the connection and try again.</div>`;
     return;
   }
-  if (!rec) { body.innerHTML = `<div class="err">مفيش سجل بالرقم دا.</div>`; return; }
+  if (!rec) { body.innerHTML = `<div class="err">No record with that id.</div>`; return; }
   const f = rec.f;
-  const calc = rec.calc;
+  const calc = rec.calc || {};
   const kg = state.weight;
   const isFav = state.favs.indexOf(id) > -1;
   const favBtn = $('#favBtn');
@@ -608,198 +659,136 @@ async function renderResult(id) {
     };
   }
 
-  const regsAll = calc && Array.isArray(calc.regimens) ? calc.regimens : [];
-  const regs = regsAll.filter((r) => PER_MODE[r.per]);
-  const skipped = regsAll.length - regs.length;
-  const flags = (calc && calc.flags) || [];
+  const row = state.cat && state.cat.rows[id];
+  const specs = (row && row.specs && row.specs.length) ? row.specs : [f.specialty_ar];
+  const regsAll = Array.isArray(calc.regimens) ? calc.regimens : [];
+  const cat = patientCategory();
   const conc = concentration(f.strength);
-  const bsaish = BSA_RE.test(f.dose_text || '');
-  const paed = flags.indexOf('paediatric') > -1 || (f.specialty_ar || '') === 'طب الأطفال';
-  const tooHeavy = paed && kg > WEIGHT_LIMIT_KG;
+  const ud = calc.unit_dose || null;
+  const indications = calc.indications || [];
 
-  const rateNote = (c) => (c.mode === 'hour' || c.mode === 'minute')
-    ? `<div class="note-strip">${ICON.warn}<div>ده <b>معدل تسريب</b> وريد مستمر ${esc(PER_TAG[c.mode])} — مش جرعة bolus واحدة.</div></div>` : '';
-  const courseNote = (c) => (c.mode === 'course' || c.mode === 'year')
-    ? `<div class="note-strip">${ICON.info}<div>دي جرعة تراكمية على ${c.mode === 'course' ? 'الكورس كله' : 'السنة'} — مش جرعة واحدة تتاخد مرة واحدة.</div></div>` : '';
-  const perFromText = (reg, c) => (reg.per_source === 'text'
-    ? `<div class="is" style="text-align:center;margin-top:2px">الفترة (${esc(PER_TAG[c.mode])}) مستخرجة من نص المرجع نفسه</div>`
-    : '');
-  const mlLine = (c, ml, extra) => (ml
-    ? `<div class="ml-line"${extra || ''}>يعني ${rangeIso(ml.low, ml.high)} مل ${esc(PER_TAG[c.mode])} — التركيز في السجل: <span class="ltr">${esc(f.strength)}</span></div>`
-    : '');
-  const splitLine = (c) => {
-    if (c.mode !== 'day') return '';
-    const fd = freqDoses(f.frequency);
-    if (!fd) return '';
-    if (fd.lo === fd.hi && fd.hi > 1) {
-      return `<div class="ml-line">يعني ${rangeIso(c.low / fd.hi, c.high / fd.hi)} ${esc(unitAr(c.unit))} لكل جرعة — مقسمة على ${n(fd.hi)} جرعات في اليوم</div>`;
-    }
-    if (fd.lo !== fd.hi) {
-      return `<div class="ml-line">المرجع بيقول الجرعة اليومية مقسمة على جرعات — راجع التكرار</div>`;
-    }
-    return '';
-  };
+  // one group per indication (most records have a single one)
+  const groups = new Map();
+  regsAll.forEach((r) => {
+    const k = r.indication || '';
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(r);
+  });
+  if (!groups.size) groups.set('', []);
 
-  let doseHtml = '';
-  if (tooHeavy) {
-    doseHtml = `<div class="lbox warn"><div class="lh">${ICON.warn}<span>الحساب متوقف — الوزن فوق حد جرعات الأطفال</span></div>
-        <div class="lb">الجرعة المرتبطة بالوزن في السجل ده جرعة أطفال، والوزن المدخل <b>${n(kg)} كجم</b> فوق حد ${n(WEIGHT_LIMIT_KG)} كجم. الحساب بالكيلو على الوزن ده بيطلع أرقام أكبر من جرعة البالغين، فمش بنعرض رقم.</div>
-        <div class="lb">راجع جرعة البالغين في نص المرجع تحت.</div></div>`;
-  } else if (regs.length === 1) {
-    const c = computeRegimen(regs[0], kg);
-    const ml = showMl(mlFor(c, conc));
-    doseHtml = `
-      <div class="dose-card">
-        <div class="dl">${esc(MODE_HEAD[c.mode])}</div>
-        <div class="dose-big">${rangeIso(c.low, c.high)} <small>${esc(unitAr(c.unit))}</small>${weightChip(kg)}</div>
-        <div class="dose-freq">${esc(PER_TAG[c.mode])}</div>${perFromText(regs[0], c)}
-        ${splitLine(c)}
-        ${ml ? `<div class="dose-sep"></div>` + mlLine(c, ml) : ''}
-        <div class="calc-line">${esc(calcLine(regs[0], kg, c))}${f.frequency ? ' · ' + esc(f.frequency) : ''}</div>
-      </div>${rateNote(c)}${courseNote(c)}`;
-  } else if (regs.length > 1) {
-    const first = computeRegimen(regs[0], kg);
-    const firstMl = showMl(mlFor(first, conc));
-    const rest = regs.slice(1).map((reg, i) => {
-      const c = computeRegimen(reg, kg);
-      const ml = showMl(mlFor(c, conc));
-      return `<div class="reg-block">
-        <div class="rn">نظام ${n(i + 2)}${reg.route_hints && reg.route_hints.length ? ' · ' + esc(reg.route_hints.join('/')) : ''}</div>
-        <div class="rv">${rangeIso(c.low, c.high)} <small>${esc(unitAr(c.unit))}</small> <small style="font-weight:700;color:var(--brown-2)">${esc(PER_TAG[c.mode])}</small>${weightChip(kg)}</div>${perFromText(reg, c)}
-        ${splitLine(c)}
-        ${ml ? mlLine(c, ml, ' style="margin-top:4px"') : ''}
-        <div class="calc-line">${esc(calcLine(reg, kg, c))}</div>
-        ${reg.snippet ? `<div class="snippet">${esc(reg.snippet)}</div>` : ''}
+  let doseInner = '';
+  const groupKeys = [...groups.keys()];
+  groupKeys.forEach((k, gi) => {
+    const regs = groups.get(k);
+    const fits = regs.filter((r) => PER_MODE[r.per] && regimenFits(r, cat));
+    const chips = groupKeys.length > 1 ? `<div class="chips" style="margin-bottom:8px">${groupKeys.map((x) => `<span class="chip${x === k ? ' on' : ''}">${esc(x || 'Dose')}</span>`).join('')}</div>` : '';
+    let inner = '';
+    if (fits.length) {
+      inner = fits.map((reg) => {
+        const c = computeRegimen(reg, kg);
+        return `<div class="dose-card">
+          <div class="dl">${esc(MODE_HEAD[c.mode])}${c.mode === 'dose' ? '' : ''}</div>
+          <div class="dose-big">${rangeIso(c.low, c.high)} <small>${esc(unitAr(c.unit))}</small>${weightChip(kg)}</div>
+          <div class="dose-freq">${esc(PER_TAG[c.mode])}${reg.frequency ? ' · ' + esc(reg.frequency) : ''}</div>
+          ${unitsLine(c, ud)}
+          <div class="calc-line">${esc(calcLine(reg, kg, c))}</div>
+        </div>`;
+      }).join('');
+    } else if (ud) {
+      inner = `<div class="dose-card">
+        <div class="dl">Dose from source</div>
+        <div class="dose-big">${rangeIso(ud.units_low, ud.units_high)} <small>${esc(ud.noun)}</small></div>
+        <div class="calc-line">${n(ud.dose_low)}${ud.dose_high !== ud.dose_low ? '–' + n(ud.dose_high) : ''} ${esc(ud.dose_unit)} ÷ ${n(ud.per_unit)} ${esc(ud.per_unit_unit)} per ${esc(ud.noun.replace(/s$/, ''))}</div>
       </div>`;
-    }).join('');
-    doseHtml = `
-      <div class="note-strip">${ICON.info}<div>المرجع فيه أكتر من نظام جرعة للدوا دا (${cnt(regs.length)} أنظمة). كل نظام محسوب لوحده على ${n(kg)} كجم — اختار النظام المناسب للحالة.</div></div>
-      <div class="dose-card">
-        <div class="dl">أول نظام في المرجع — ${esc(MODE_HEAD[first.mode])}</div>
-        <div class="dose-big">${rangeIso(first.low, first.high)} <small>${esc(unitAr(first.unit))}</small>${weightChip(kg)}</div>
-        <div class="dose-freq">${esc(PER_TAG[first.mode])}</div>${perFromText(regs[0], first)}
-        ${splitLine(first)}
-        ${firstMl ? `<div class="dose-sep"></div>` + mlLine(first, firstMl) : ''}
-        <div class="calc-line">${esc(calcLine(regs[0], kg, first))}</div>
-        ${regs[0].snippet ? `<div class="calc-line" style="direction:ltr;text-align:left;margin-top:6px;color:var(--brown-2)">${esc(regs[0].snippet)}</div>` : ''}
-      </div>${rateNote(first)}${courseNote(first)}
-      <button class="more-btn" id="allRegs">عرض الأنظمة التانية (${cnt(regs.length - 1)})</button>
-      <div id="regsList" hidden style="margin-top:11px">${rest}</div>`;
-  }
-
-  let noWeightHtml = '';
-  if (!regs.length && !tooHeavy) {
-    const abs = absoluteFromDetail(f.dose_detail);
-    let cmp = '';
-    if (abs && kg > 0) {
-      let mg = abs.value;
-      if (abs.unit === 'g') mg *= 1000;
-      if (abs.unit === 'mcg') mg /= 1000;
-      const perKg = mg / kg;
-      cmp = `<div class="lbox"><div class="lh">${ICON.info}<span>للمقارنة فقط — المكافئ ${esc(abs.per === 'day' ? 'اليومي' : 'للجرعة')} على الوزن</span></div>
-        <div class="lb ltr" style="text-align:right">${n(abs.value)} ${esc(abs.unit)}${abs.per === 'day' ? '/day' : ''} ÷ ${n(kg)} kg = <b>${n(perKg)} mg/kg</b>${abs.per === 'day' ? '/day' : ''}</div>
-        <div class="lb" style="font-size:12px;color:var(--brown-3)">ده رقم حسابي للمقارنة بس — الجرعة الموصى بها فوق مش بتتغير.</div></div>`;
+    } else {
+      inner = `<div class="empty" style="text-align:left;padding:6px 0">No weight-based dose in this record.</div>`;
     }
-    const why = regsAll.length
-      ? 'المرجع مش محدد الفترة اللي الجرعة بتتطبق عليها (لكل جرعة / في اليوم / معدل تسريب)، فمش بنحسبها بالوزن — بنعرض النص زي ما هو.'
-      : 'المرجع مافيهوش جرعة مرتبطة بالوزن للحالة دي، فنعرض نص الجرعة زي ما هو من غير أي حساب.';
-    noWeightHtml = `
-      <div class="lbox warn"><div class="lh">${ICON.warn}<span>${regsAll.length ? 'المرجع مش محدد — مفيش حساب بالوزن' : 'مفيش جرعة محسوبة بالوزن'}</span></div>
-        <div class="lb">${why}</div>
-        <div class="lb ltr" style="text-align:left;font-size:12px;font-weight:700;margin-top:6px">${regsAll.length ? 'Period not stated in the record — not calculated' : 'Fixed dose — not weight-based'}</div></div>
-      <div class="lbox raw"><div class="lh">${ICON.source}<span>نص الجرعة من المرجع</span></div>
-        <div class="lb">${esc(f.dose_text || '—')}</div></div>
-      ${cmp}`;
-  }
+    const clause = regs.length ? (regs[0].evidence || '') : '';
+    doseInner += `${gi ? '<div style="height:10px"></div>' : ''}${chips}${inner}${clause ? `<div class="clause">${esc(clause)}</div>` : ''}`;
+  });
 
-  const comboNote = (flags.indexOf('combination_product') > -1 && regs.length && !tooHeavy)
-    ? `<div class="note-strip">${ICON.warn}<div>منتج مركّب: الرقم فوق محسوب على المكوّن المذكور في نص المرجع (شوف النص تحت)، مش على مجموع المكوّنين.</div></div>`
+  const compInner = `
+    <div class="kv"><span>Generic</span><b>${esc(f.generic)}</b></div>
+    <div class="kv"><span>Strength</span><b class="ltr">${esc(f.strength || '—')}</b></div>
+    <div class="kv"><span>Form</span><b>${esc(f.form)}</b></div>
+    ${conc ? `<div class="kv"><span>Concentration</span><b class="ltr">${n(conc.per)} ${esc(conc.unit)}/mL</b></div>` : ''}`;
+
+  const adminInner = `
+    <div class="kv"><span>Route</span><b>${esc(f.route_en || '—')}</b></div>
+    <div class="kv"><span>Frequency</span><b class="ltr">${esc(f.frequency || 'Not stated in source')}</b></div>
+    ${f.note ? `<div class="lb" style="margin-top:6px">${esc(f.note)}</div>` : ''}`;
+
+  const tradeNames = (calc.trade_names || []).filter((x) => x && x !== (f.brand_en || f.brand_ar));
+  const tradeInner = tradeNames.length
+    ? `<div class="lb">${tradeNames.map((x) => `<span class="tag" style="margin:3px 4px 3px 0">${esc(x)}</span>`).join('')}</div>`
     : '';
-
-  const skippedNote = (skipped && regs.length && !tooHeavy)
-    ? `<div class="note-strip">${ICON.warn}<div>فيه ${cnt(skipped)} نظام في المرجع مش محدد الفترة بتاعته (لكل جرعة / في اليوم / معدل تسريب) — مش محسوب ومتعرض في نص المرجع تحت.</div></div>`
-    : '';
-
-  const bsaNote = bsaish && regs.length
-    ? `<div class="note-strip">${ICON.warn}<div>نص الجرعة في المرجع بيذكر مساحة سطح الجسم (BSA) أو الـAUC أو بروتوكول خاص. الأرقام فوق محسوبة من الجزء المكتوب بالوزن بس — راجع النص الأصلي قبل الاعتماد.</div></div>`
-    : '';
-
-  const flagLabels = {
-    combination_product: 'منتج مركّب', paediatric: 'أطفال', specialist_only: 'للمتخصصين',
-    multiple_schedules: 'أكتر من نظام', mixed_units: 'وحدات مختلطة', structured_source: 'حقل مهيكل',
-    conversion_line_skipped: 'سطر تحويل', verify_note: 'يحتاج مراجعة', course_total_present: 'إجمالي كورس',
-  };
-  const flagHtml = flags.length ? `<div class="flags">${flags.filter((x) => flagLabels[x]).map((x) => `<span class="flag">${esc(flagLabels[x])}</span>`).join('')}</div>` : '';
-
-  const boxes = [];
-  boxes.push(`<div class="ibox"><div class="il">${ICON.form}<span>الشكل</span></div><div class="iv" dir="auto" style="text-align:right;font-size:14px">${esc(f.form)}</div></div>`);
-  boxes.push(`<div class="ibox"><div class="il">${ICON.conc}<span>التركيز</span></div><div class="iv ltr" style="text-align:right">${esc(f.strength || '—')}</div>${conc ? `<div class="is ltr" style="text-align:right">${n(conc.per)} ${esc(conc.unit)}/mL</div>` : ''}</div>`);
-  boxes.push(`<div class="ibox"><div class="il">${ICON.route}<span>طريقة الإعطاء</span></div><div class="iv">${esc(f.route_ar || '—')}</div><div class="is ltr" style="text-align:right">${esc(f.route_en || '')}</div></div>`);
-  boxes.push(`<div class="ibox"><div class="il">${ICON.freq}<span>التكرار</span></div><div class="iv ltr" style="text-align:right">${esc(f.frequency || '—')}</div>${regs[0] ? `<div class="is">${esc(PER_TAG[PER_MODE[regs[0].per]])}</div>` : ''}</div>`);
 
   body.innerHTML = `
     <div class="rhead">
-      <div class="rb">${esc(f.brand_ar)}</div>
-      <div class="re ltr" style="text-align:right">${esc(f.brand_en)}</div>
-      <div class="rg">${esc(f.generic)}${f.specialty_ar ? ' · ' + esc(f.specialty_ar) : ''}</div>
+      <div class="rb">${esc(f.brand_en || f.brand_ar)}</div>
+      <div class="re" dir="auto">${esc(f.brand_ar)}</div>
+      <div class="rg">${specs.map(specEn).map(esc).join(' · ')}</div>
     </div>
     <div class="tags">
       <span class="tag">${esc(f.form)}</span>
       <span class="tag ltr">${esc(f.strength || '—')}</span>
-      <span class="tag">${esc(f.route_ar || '')}</span>
-      <span class="tag w" id="weightTag">${n(kg)} كجم</span>
+      <button class="tag w" id="patientTag" style="border:0;cursor:pointer">${esc(patientLine())}</button>
     </div>
-    ${flagHtml}
-    ${doseHtml}
-    ${comboNote}
-    ${skippedNote}
-    ${bsaNote}
-    ${noWeightHtml}
-    <div class="grid2">
-      ${boxes.join('')}
-    </div>
-    ${f.side_effects ? `<div class="lbox"><div class="lh">${ICON.warn}<span>الأعراض الجانبية</span></div><div class="lb">${esc(f.side_effects)}</div></div>` : ''}
-    ${f.warnings ? `<div class="lbox"><div class="lh">${ICON.shield}<span>التحذيرات</span></div><div class="lb">${esc(f.warnings)}</div></div>` : ''}
-    ${f.renal_hepatic_pregnancy ? `<div class="lbox"><div class="lh">${ICON.kidney}<span>الكلى / الكبد / الحمل</span></div><div class="lb">${esc(f.renal_hepatic_pregnancy)}</div></div>` : ''}
-    ${f.note ? `<div class="lbox"><div class="lh">${ICON.note}<span>ملاحظة من المرجع</span></div><div class="lb">${esc(f.note)}</div></div>` : ''}
-    ${regs.length ? `<div class="lbox raw"><div class="lh">${ICON.source}<span>نص الجرعة الأصلي من المرجع</span></div><div class="lb">${esc(f.dose_text || '—')}</div></div>` : ''}
-    ${f.source ? `<div class="lbox"><div class="lh">${ICON.source}<span>المصدر</span></div><div class="lb ltr" style="text-align:right">${esc(f.source)}</div></div>` : ''}
-    <p class="disclaimer">مرجع مساعد للطبيب — القرار النهائي للطبيب المعالج</p>
+    <button class="more-btn" id="collapseAll" style="margin:6px 0 10px">Collapse all</button>
+    ${section('comp', 'Composition', compInner, true)}
+    ${section('dose', 'Dose', doseInner, true)}
+    ${section('admin', 'Administration', adminInner, false)}
+    ${section('se', 'Side effects', f.side_effects ? `<div class="lb">${esc(f.side_effects)}</div>` : '', false)}
+    ${section('cau', 'Cautions', f.warnings ? `<div class="lb">${esc(f.warnings)}</div>` : '', false)}
+    ${section('preg', 'Pregnancy & lactation', f.renal_hepatic_pregnancy ? `<div class="lb">${esc(f.renal_hepatic_pregnancy)}</div>` : '', false)}
+    ${section('trade', 'More trade names in Egypt', tradeInner, false)}
+    ${section('src', 'Source', f.source ? `<div class="lb" style="font-size:12.5px">${esc(f.source)}</div>` : '', false)}
+    <p class="disclaimer">Reference aid only — the treating physician makes the final decision.</p>
   `;
 
-  const allBtn = $('#allRegs');
-  if (allBtn) allBtn.onclick = () => {
-    const list = $('#regsList');
-    const open = list.hidden;
-    list.hidden = !open;
-    allBtn.textContent = open ? 'إخفاء الأنظمة التانية' : 'عرض الأنظمة التانية (' + (regs.length - 1) + ')';
-  };
-  const wt = $('#weightTag');
-  if (wt) wt.onclick = () => {
-    openWeightSheet(kg, (num) => {
-      state.weight = num;
-      writeStore(STORE.weight, num);
-      renderResult(id);
-    });
+  const pTag = $('#patientTag');
+  if (pTag) pTag.onclick = () => openPatientSheet(() => renderResult(id));
+  const ca = $('#collapseAll');
+  if (ca) ca.onclick = () => {
+    const secs = [...document.querySelectorAll('.sec')];
+    const anyOpen = secs.some((x) => x.open);
+    secs.forEach((x) => { x.open = !anyOpen; });
+    ca.textContent = anyOpen ? 'Expand all' : 'Collapse all';
   };
 }
 
-function openWeightSheet(current, onOk) {
-  const sheet = $('#sheet'), input = $('#sheetInput');
-  if (!sheet || !input) return;
-  input.value = n(current);
+function openPatientSheet(onOk) {
+  const sheet = $('#sheet');
+  if (!sheet) return;
+  const w = $('#sheetW'), a = $('#sheetA'), au = $('#sheetAU');
+  w.value = n(state.weight);
+  au.value = state.ageUnit || 'mo';
+  const showAge = () => {
+    a.value = state.ageMonths == null ? '' : (au.value === 'y' ? n(Math.round((state.ageMonths / 12) * 10) / 10) : n(state.ageMonths));
+  };
+  showAge();
   sheet.hidden = false;
-  setTimeout(() => { input.focus(); input.select(); }, 60);
+  setTimeout(() => { w.focus(); w.select(); }, 60);
   const close = () => { sheet.hidden = true; };
   const ok = () => {
-    const num = parseFloat(String(input.value).replace(',', '.'));
-    if (!isFinite(num) || num <= 0 || num > 300) { input.focus(); return; }
+    const wv = parseFloat(String(w.value).replace(',', '.'));
+    if (!isFinite(wv) || wv <= 0 || wv > 300) { w.focus(); return; }
+    const av = parseFloat(String(a.value).replace(',', '.'));
+    const months = isFinite(av) && av > 0 ? (au.value === 'y' ? Math.round(av * 12) : Math.round(av)) : null;
+    state.weight = wv;
+    state.ageMonths = months;
+    state.ageUnit = au.value;
+    writeStore(STORE.weight, wv);
+    writeStore(STORE.age, months);
+    writeStore(STORE.ageUnit, au.value);
     close();
-    onOk(num);
+    if (onOk) onOk();
   };
+  au.onchange = () => { state.ageMonths = state.ageMonths; showAge(); };
   $('#sheetCancel').onclick = close;
   $('#sheetOk').onclick = ok;
-  input.onkeydown = (e) => { if (e.key === 'Enter') ok(); };
+  w.onkeydown = (e) => { if (e.key === 'Enter') ok(); };
+  a.onkeydown = (e) => { if (e.key === 'Enter') ok(); };
   sheet.onclick = (e) => { if (e.target === sheet) close(); };
 }
 
@@ -809,42 +798,42 @@ function perAr(per) {
 }
 function concText(conc, strength) {
   if (!conc) return '';
-  if (conc.vol === 1) return 'التركيز ' + n(conc.amount) + ' ' + conc.unit + ' في كل مل';
-  return 'التركيز ' + n(conc.amount) + ' ' + conc.unit + ' في ' + n(conc.vol) + ' مل';
+  if (conc.vol === 1) return n(conc.amount) + ' ' + conc.unit + ' per mL';
+  return n(conc.amount) + ' ' + conc.unit + ' per ' + n(conc.vol) + ' mL';
 }
 
 function viewFav() {
-  topbarPage('المفضلة');
+  topbarPage('Saved');
   const rows = state.favs.map((id) => state.cat && state.cat.rows[id]).filter(Boolean);
   if (!rows.length) {
-    return `<div class="empty">لسه مفيش أدوية في المفضلة.<br><span style="font-size:12.5px">افتح أي دوا ودوس النجمة فوق.</span></div>`;
+    return `<div class="empty">Nothing saved yet.<br><span style="font-size:12.5px">Open a drug and tap the star.</span></div>`;
   }
   return `<div class="cards">${rows.map(rowCard).join('')}</div>`;
 }
 
 function viewMe() {
-  topbarPage('حسابي');
+  topbarPage('Profile');
   const total = state.cat ? state.cat.rows.length : 0;
+  const cards = state.cat ? new Set(state.cat.rows.map((r) => r.canon)).size : 0;
   const calcCount = state.cat ? state.cat.rows.filter((r) => r.c).length : 0;
   return `
     <div class="lbox" style="text-align:center;padding:22px 14px">
       <img src="img/logo-128.png" alt="" style="width:82px;height:82px">
       <div style="font-size:20px;font-weight:800;margin-top:6px">Dr Nerd</div>
-      <div style="font-size:13px;color:var(--brown-3)">الجرعات — مرجع سريع للطبيب</div>
+      <div style="font-size:13px;color:var(--brown-3)">Weight-based dosing reference</div>
     </div>
     <div class="lbox">
-      <div class="kv"><span>الوزن الافتراضي</span><b id="defWeight">${n(state.weight)} كجم</b></div>
-      <div class="kv"><span>أدوية في القاعدة</span><b>${cnt(total)}</b></div>
-      <div class="kv"><span>فيها جرعة بالوزن</span><b>${cnt(calcCount)}</b></div>
-      <div class="kv"><span>التخصصات</span><b>${cnt(state.cat ? state.cat.bySpecialty.size : 0)}</b></div>
-      <div class="kv"><span>في المفضلة</span><b>${cnt(state.favs.length)}</b></div>
+      <div class="kv"><span>Default weight</span><b id="defWeight">${n(state.weight)} kg</b></div>
+      <div class="kv"><span>Age</span><b>${state.ageMonths == null ? 'not set' : esc(ageText(state.ageMonths))}</b></div>
+      <div class="kv"><span>Drug cards</span><b>${cnt(cards)}</b></div>
+      <div class="kv"><span>Records</span><b>${cnt(total)}</b></div>
+      <div class="kv"><span>With a weight-based dose</span><b>${cnt(calcCount)}</b></div>
+      <div class="kv"><span>Saved</span><b>${cnt(state.favs.length)}</b></div>
     </div>
-    <div class="lbox"><div class="lh">${ICON.shield}<span>تنبيه مهم</span></div>
-      <div class="lb">التطبيق مرجع مساعد للطبيب. كل النصوص الطبية معروضة زي ما هي من قاعدة أدوية Dr Nerd من غير ترجمة أو تعديل، والأرقام المحسوبة مبنية على الجرعات المكتوبة صراحةً بالوزن في المرجع. القرار النهائي دايماً للطبيب المعالج.</div></div>
-    <div class="lbox"><div class="lh">${ICON.info}<span>حساب الجرعة</span></div>
-      <div class="lb">الجرعة = الجرعة/كجم × الوزن. لو المرجع فيه أقصى جرعة مطلقة، الحساب بيتحدد بيها. الجرعات الثابتة بتتعرض زي ما هي مع المكافئ mg/kg للمقارنة فقط.</div></div>
-    <button class="more-btn" id="clearBtn">مسح المفضلة وآخر ما فتحته</button>
-    <p class="disclaimer">مرجع مساعد للطبيب — القرار النهائي للطبيب المعالج</p>
+    <div class="lbox"><div class="lh">${ICON.shield}<span>Important</span></div>
+      <div class="lb">Medical text is shown verbatim from the Dr Nerd drug database. Calculated numbers use only the weight-based doses the record states. The treating physician makes the final decision.</div></div>
+    <button class="more-btn" id="clearBtn">Clear saved items and history</button>
+    <p class="disclaimer">Reference aid only — the treating physician makes the final decision.</p>
   `;
 }
 
@@ -865,7 +854,7 @@ function render() {
   const view = $('#view');
   if (state.error) {
     topbarBrand();
-    view.innerHTML = `<div class="err">مش قادر أحمّل قاعدة الأدوية.<br><span style="font-weight:600">${esc(state.error)}</span><br><br>اتأكد من الاتصال وجرّب تحديث الصفحة.</div>`;
+    view.innerHTML = `<div class="err">Could not load the drug database.<br><span style="font-weight:600">${esc(state.error)}</span><br><br>Check the connection and reload.</div>`;
     return;
   }
   if (state.loading) {
@@ -881,31 +870,7 @@ function render() {
     addRecent(+r.arg);
     return;
   }
-  if (r.name === 'search') {
-    setTab('search');
-    view.innerHTML = viewSearch();
-    const q = $('#qInput'), w = $('#wInput');
-    q.addEventListener('input', () => {
-      state.query = q.value;
-      state.shown = PER_PAGE;
-      const c = $('#qClear');
-      if (c) c.hidden = !q.value;
-      renderResults();
-    });
-    const qc = $('#qClear');
-    if (qc) qc.onclick = () => {
-      q.value = ''; state.query = ''; state.shown = PER_PAGE;
-      qc.hidden = true; q.focus(); renderResults();
-    };
-    w.addEventListener('input', () => {
-      const v = parseFloat(w.value.replace(',', '.'));
-      if (isFinite(v) && v > 0 && v <= 300) { state.weight = v; writeStore(STORE.weight, v); renderResults(); }
-    });
-    w.addEventListener('blur', () => { if (!(state.weight > 0)) { state.weight = 16; w.value = '16'; } });
-    renderResults();
-    if (!q.value) setTimeout(() => q.focus(), 60);
-    return;
-  }
+  if (r.name === 'search') { location.hash = '#/home'; return; }
   if (r.name === 'fav') { setTab('fav'); view.innerHTML = viewFav(); return; }
   if (r.name === 'me') { setTab('me'); view.innerHTML = viewMe(); wireMe(); return; }
   if (r.name === 'spec' && r.arg) {
@@ -920,13 +885,38 @@ function render() {
   setTab('home');
   view.innerHTML = viewHome();
   wireHome();
+  renderList();
 }
 
 function wireHome() {
-  const start = $('#startBtn');
-  if (start) start.onclick = () => { location.hash = '#/search'; };
-  document.querySelectorAll('[data-spec]').forEach((el) => {
-    el.onclick = () => { location.hash = '#/spec/' + encodeURIComponent(el.dataset.spec); };
+  const q = $('#qInput'), w = $('#wInput'), age = $('#ageSel'), spec = $('#specSel');
+  if (q) {
+    q.addEventListener('input', () => {
+      state.query = q.value;
+      state.shown = PER_PAGE * 2;
+      const c = $('#qClear');
+      if (c) c.hidden = !q.value;
+      renderList();
+    });
+    const qc = $('#qClear');
+    if (qc) qc.onclick = () => { q.value = ''; state.query = ''; qc.hidden = true; q.focus(); renderList(); };
+  }
+  if (w) {
+    w.addEventListener('input', () => {
+      const v = parseFloat(w.value.replace(',', '.'));
+      if (isFinite(v) && v > 0 && v <= 300) { state.weight = v; writeStore(STORE.weight, v); }
+    });
+    w.addEventListener('blur', () => { if (!(state.weight > 0)) { state.weight = 16; w.value = '16'; } });
+  }
+  if (age) age.onchange = () => { state.ageCat = age.value; writeStore(STORE.ageCat, age.value); };
+  if (spec) spec.onchange = () => { state.specialty = spec.value; state.shown = PER_PAGE * 2; renderList(); };
+  document.querySelectorAll('[data-letter]').forEach((el) => {
+    el.onclick = () => {
+      state.letter = state.letter === el.dataset.letter ? '' : el.dataset.letter;
+      state.shown = PER_PAGE * 2;
+      document.querySelectorAll('[data-letter]').forEach((x) => x.classList.toggle('on', x.dataset.letter === state.letter));
+      renderList();
+    };
   });
 }
 

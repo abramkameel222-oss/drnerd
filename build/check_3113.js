@@ -1,0 +1,1 @@
+return (function(){var t=document.body.innerText;var need=["320–560", "20–35 mg/kg × 16 kg = 320–560 mg", "240–320", "15–20 mg/kg × 16 kg = 240–320 mg"];return need.map(function(x){return [x, t.indexOf(x)>-1];});})()

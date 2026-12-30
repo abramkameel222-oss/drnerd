@@ -1,0 +1,1 @@
+return (function(){var t=document.body.innerText;var need=["8–16", "0.5–1 unit/kg/day × 16 kg = 8–16 unit", "0.08–0.16"];return need.map(function(x){return [x, t.indexOf(x)>-1];});})()

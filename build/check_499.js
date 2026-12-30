@@ -1,0 +1,1 @@
+return (function(){var t=document.body.innerText;var need=[];return need.map(function(x){return [x, t.indexOf(x)>-1];});})()

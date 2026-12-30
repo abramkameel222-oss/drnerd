@@ -1,0 +1,1 @@
+return (function(){var t=document.body.innerText;var need=["1.6–3.2", "0.1–0.2 mg/kg/dose × 16 kg = 1.6–3.2 mg", "4–8"];return need.map(function(x){return [x, t.indexOf(x)>-1];});})()

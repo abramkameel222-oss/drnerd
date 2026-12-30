@@ -1,0 +1,531 @@
+[
+ {
+  "id": 12322,
+  "brand": "بانادول",
+  "brandEn": "Panadol",
+  "generic": "Paracetamol",
+  "form": "Tablet",
+  "strength": "1000 mg",
+  "specialty": "الروماتيزم والمناعة",
+  "dose_text": "500 mg-1 g q4-6h PO/rectal; IV 1 g q6h if >=50 kg (15 mg/kg if <50 kg)",
+  "dose_detail": "4 g/day adult >=50 kg; lower if <50 kg/liver risk/alcohol",
+  "frequency": "q4-6h",
+  "flags": [],
+  "regimens": [
+   {
+    "unit": "mg",
+    "low": 240,
+    "high": 240,
+    "capped": false,
+    "cap": null,
+    "line": "15 mg/kg × 16 kg = 240 mg",
+    "ml": null,
+    "reg": {
+     "unit": "mg",
+     "min_per_kg": 15,
+     "max_per_kg": 15,
+     "per": "unspecified",
+     "max_absolute_dose": null,
+     "route_hints": [
+      "PO",
+      "IV",
+      "PR"
+     ],
+     "snippet": "00 mg-1 g q4-6h PO/rectal; IV 1 g q6h if >=50 kg (15 mg/kg if <50 kg)"
+    }
+   }
+  ],
+  "bsa": false,
+  "abs": null
+ },
+ {
+  "id": 9904,
+  "brand": "بروفين",
+  "brandEn": "Brufen",
+  "generic": "Ibuprofen",
+  "form": "Suspension",
+  "strength": "100 mg/5 mL",
+  "specialty": "طب الأطفال",
+  "dose_text": "Paediatric dose: 10 mg/kg/dose PO q6-8h with food (>3 months and >5 kg). Volume at this concentration (100 mg/5 mL): 0.5 mL/kg/dose (e.g. 10 kg = 5 mL; 20 kg = 10 mL).",
+  "dose_detail": "30 mg/kg/day; max 400 mg/dose",
+  "frequency": "q6-8h PRN",
+  "flags": [
+   "mixed_units",
+   "paediatric"
+  ],
+  "regimens": [
+   {
+    "unit": "mg",
+    "low": 160,
+    "high": 160,
+    "capped": false,
+    "cap": null,
+    "line": "10 mg/kg/dose × 16 kg = 160 mg",
+    "ml": {
+     "low": 8,
+     "high": 8
+    },
+    "reg": {
+     "unit": "mg",
+     "min_per_kg": 10,
+     "max_per_kg": 10,
+     "per": "per dose",
+     "max_absolute_dose": null,
+     "route_hints": [
+      "PO"
+     ],
+     "snippet": "Paediatric dose: 10 mg/kg/dose PO q6-8h with food (>3 months and >5 kg"
+    }
+   },
+   {
+    "unit": "ml",
+    "low": 8,
+    "high": 8,
+    "capped": false,
+    "cap": null,
+    "line": "0.5 ml/kg/dose × 16 kg = 8 ml",
+    "ml": null,
+    "reg": {
+     "unit": "ml",
+     "min_per_kg": 0.5,
+     "max_per_kg": 0.5,
+     "per": "per dose",
+     "max_absolute_dose": null,
+     "route_hints": [],
+     "snippet": "kg). Volume at this concentration (100 mg/5 mL): 0.5 mL/kg/dose (e.g. 10 kg = 5 mL; 20 kg = 10 mL)."
+    }
+   }
+  ],
+  "bsa": false,
+  "abs": null
+ },
+ {
+  "id": 9842,
+  "brand": "أوجمنتين",
+  "brandEn": "Augmentin",
+  "generic": "Amoxicillin + clavulanic acid",
+  "form": "Tablet (older child/adolescent)",
+  "strength": "1000 mg (875/125)",
+  "specialty": "طب الأطفال",
+  "dose_text": "Paediatric dose (older child/adolescent, by amoxicillin): 22.5 mg/kg/dose PO q12h or fixed tablet dose by weight as prescribed; tablet only if calculated dose matches.",
+  "dose_detail": "90 mg/kg/day amoxicillin component (ES/high-dose only)",
+  "frequency": "q12h",
+  "flags": [
+   "paediatric",
+   "combination_product"
+  ],
+  "regimens": [
+   {
+    "unit": "mg",
+    "low": 360,
+    "high": 360,
+    "capped": false,
+    "cap": null,
+    "line": "22.5 mg/kg/dose × 16 kg = 360 mg",
+    "ml": null,
+    "reg": {
+     "unit": "mg",
+     "min_per_kg": 22.5,
+     "max_per_kg": 22.5,
+     "per": "per dose",
+     "max_absolute_dose": null,
+     "route_hints": [
+      "PO"
+     ],
+     "snippet": "ic dose (older child/adolescent, by amoxicillin): 22.5 mg/kg/dose PO q12h or fixed tablet dose by weight"
+    }
+   }
+  ],
+  "bsa": false,
+  "abs": null
+ },
+ {
+  "id": 10275,
+  "brand": "إيبياموكس",
+  "brandEn": "Ibiamox",
+  "generic": "Amoxicillin",
+  "form": "Oral drops",
+  "strength": "100 mg/mL",
+  "specialty": "طب الأطفال",
+  "dose_text": "Paediatric dose: 15 mg/kg/dose PO q8h (45 mg/kg/day) standard; high-dose AOM/pneumonia per guideline up to 30-45 mg/kg/dose q12h (80-90 mg/kg/day). Volume below calculated at 15 mg/kg q8h unless stated. Volume at this concentration (100 mg/mL): 0.15 mL/kg/dose (e.g. 10 kg = 1.5 mL; 20 kg = 3 mL).",
+  "dose_detail": "90 mg/kg/day high-dose; max 1 g/dose standard (specialist higher)",
+  "frequency": "q8h (or q12h high-dose regimen)",
+  "flags": [
+   "mixed_units",
+   "multiple_schedules",
+   "paediatric"
+  ],
+  "regimens": [
+   {
+    "unit": "mg",
+    "low": 240,
+    "high": 240,
+    "capped": false,
+    "cap": null,
+    "line": "15 mg/kg/dose × 16 kg = 240 mg",
+    "ml": {
+     "low": 2.4,
+     "high": 2.4
+    },
+    "reg": {
+     "unit": "mg",
+     "min_per_kg": 15,
+     "max_per_kg": 15,
+     "per": "per dose",
+     "max_absolute_dose": null,
+     "route_hints": [
+      "PO"
+     ],
+     "snippet": "Paediatric dose: 15 mg/kg/dose PO q8h (45 mg/kg/day) standard; high-do"
+    }
+   },
+   {
+    "unit": "mg",
+    "low": 720,
+    "high": 720,
+    "capped": false,
+    "cap": null,
+    "line": "45 mg/kg/day × 16 kg = 720 mg",
+    "ml": {
+     "low": 7.2,
+     "high": 7.2
+    },
+    "reg": {
+     "unit": "mg",
+     "min_per_kg": 45,
+     "max_per_kg": 45,
+     "per": "per day",
+     "max_absolute_dose": null,
+     "route_hints": [
+      "PO"
+     ],
+     "snippet": "Paediatric dose: 15 mg/kg/dose PO q8h (45 mg/kg/day) standard; high-dose AOM/pneumonia per"
+    }
+   },
+   {
+    "unit": "mg",
+    "low": 480,
+    "high": 720,
+    "capped": false,
+    "cap": null,
+    "line": "30–45 mg/kg/dose × 16 kg = 480–720 mg",
+    "ml": {
+     "low": 4.8,
+     "high": 7.2
+    },
+    "reg": {
+     "unit": "mg",
+     "min_per_kg": 30,
+     "max_per_kg": 45,
+     "per": "per dose",
+     "max_absolute_dose": null,
+     "route_hints": [],
+     "snippet": "dard; high-dose AOM/pneumonia per guideline up to 30-45 mg/kg/dose q12h (80-90 mg/kg/day). Volume below ca"
+    }
+   },
+   {
+    "unit": "mg",
+    "low": 1280,
+    "high": 1440,
+    "capped": false,
+    "cap": null,
+    "line": "80–90 mg/kg/day × 16 kg = 1280–1440 mg",
+    "ml": {
+     "low": 12.8,
+     "high": 14.4
+    },
+    "reg": {
+     "unit": "mg",
+     "min_per_kg": 80,
+     "max_per_kg": 90,
+     "per": "per day",
+     "max_absolute_dose": null,
+     "route_hints": [],
+     "snippet": "umonia per guideline up to 30-45 mg/kg/dose q12h (80-90 mg/kg/day). Volume below calculated at 15 mg/kg q"
+    }
+   },
+   {
+    "unit": "mg",
+    "low": 240,
+    "high": 240,
+    "capped": false,
+    "cap": null,
+    "line": "15 mg/kg × 16 kg = 240 mg",
+    "ml": {
+     "low": 2.4,
+     "high": 2.4
+    },
+    "reg": {
+     "unit": "mg",
+     "min_per_kg": 15,
+     "max_per_kg": 15,
+     "per": "unspecified",
+     "max_absolute_dose": null,
+     "route_hints": [],
+     "snippet": "12h (80-90 mg/kg/day). Volume below calculated at 15 mg/kg q8h unless stated. Volume at this conce"
+    }
+   },
+   {
+    "unit": "ml",
+    "low": 2.4,
+    "high": 2.4,
+    "capped": false,
+    "cap": null,
+    "line": "0.15 ml/kg/dose × 16 kg = 2.4 ml",
+    "ml": null,
+    "reg": {
+     "unit": "ml",
+     "min_per_kg": 0.15,
+     "max_per_kg": 0.15,
+     "per": "per dose",
+     "max_absolute_dose": null,
+     "route_hints": [],
+     "snippet": "stated. Volume at this concentration (100 mg/mL): 0.15 mL/kg/dose (e.g. 10 kg = 1.5 mL; 20 kg = 3 mL)."
+    }
+   }
+  ],
+  "bsa": false,
+  "abs": null
+ },
+ {
+  "id": 499,
+  "brand": "أتور",
+  "brandEn": "Ator",
+  "generic": "Atorvastatin",
+  "form": "Tablet",
+  "strength": "10 mg",
+  "specialty": "القلب والباطنة",
+  "dose_text": "10-20 mg OD, titrate; ACS/high risk 40-80 mg OD | Paediatric: HeFH specialist 10-20 mg/day",
+  "dose_detail": "80 mg/day",
+  "frequency": "OD",
+  "flags": [],
+  "regimens": [],
+  "bsa": false,
+  "abs": {
+   "value": 80,
+   "unit": "mg",
+   "per": "day"
+  }
+ },
+ {
+  "id": 3113,
+  "brand": "فانكومايسين",
+  "brandEn": "Vancomycin",
+  "generic": "Vancomycin hydrochloride",
+  "form": "Injection/infusion",
+  "strength": "1 g vial",
+  "specialty": "الطوارئ والعناية المركزة",
+  "dose_text": "Loading 20-35 mg/kg IV then 15-20 mg/kg q8-12h AUC/trough guided",
+  "dose_detail": "AUC-guided",
+  "frequency": "q8-12h",
+  "flags": [],
+  "regimens": [
+   {
+    "unit": "mg",
+    "low": 320,
+    "high": 560,
+    "capped": false,
+    "cap": null,
+    "line": "20–35 mg/kg × 16 kg = 320–560 mg",
+    "ml": null,
+    "reg": {
+     "unit": "mg",
+     "min_per_kg": 20,
+     "max_per_kg": 35,
+     "per": "unspecified",
+     "max_absolute_dose": null,
+     "route_hints": [
+      "IV"
+     ],
+     "snippet": "Loading 20-35 mg/kg IV then 15-20 mg/kg q8-12h AUC/trough g"
+    }
+   },
+   {
+    "unit": "mg",
+    "low": 240,
+    "high": 320,
+    "capped": false,
+    "cap": null,
+    "line": "15–20 mg/kg × 16 kg = 240–320 mg",
+    "ml": null,
+    "reg": {
+     "unit": "mg",
+     "min_per_kg": 15,
+     "max_per_kg": 20,
+     "per": "unspecified",
+     "max_absolute_dose": null,
+     "route_hints": [
+      "IV"
+     ],
+     "snippet": "Loading 20-35 mg/kg IV then 15-20 mg/kg q8-12h AUC/trough guided"
+    }
+   }
+  ],
+  "bsa": true,
+  "abs": null
+ },
+ {
+  "id": 10817,
+  "brand": "لانتوس",
+  "brandEn": "Lantus",
+  "generic": "Insulin glargine",
+  "form": "Pen/Vial SC",
+  "strength": "100 units/mL pen/vial",
+  "specialty": "طب الأطفال",
+  "dose_text": "Paediatric dose SC specialist: total daily dose approx 0.5-1 unit/kg/day divided basal-bolus/pump, titrated by glucose/CGM, meals, illness/DKA protocol hospital. Never omit basal in T1DM.",
+  "dose_detail": "Titrated; DKA protocol specialist",
+  "frequency": "Basal-bolus SC",
+  "flags": [
+   "specialist_only",
+   "paediatric"
+  ],
+  "regimens": [
+   {
+    "unit": "unit",
+    "low": 8,
+    "high": 16,
+    "capped": false,
+    "cap": null,
+    "line": "0.5–1 unit/kg/day × 16 kg = 8–16 unit",
+    "ml": {
+     "low": 0.08,
+     "high": 0.16
+    },
+    "reg": {
+     "unit": "unit",
+     "min_per_kg": 0.5,
+     "max_per_kg": 1,
+     "per": "per day",
+     "max_absolute_dose": null,
+     "route_hints": [
+      "SC"
+     ],
+     "snippet": "atric dose SC specialist: total daily dose approx 0.5-1 unit/kg/day divided basal-bolus/pump, titrated by g"
+    }
+   }
+  ],
+  "bsa": false,
+  "abs": null
+ },
+ {
+  "id": 10377,
+  "brand": "لوسيك",
+  "brandEn": "Losec",
+  "generic": "Omeprazole",
+  "form": "Capsule/Tablet/Sachet (age-appropriate)",
+  "strength": "10 mg",
+  "specialty": "طب الأطفال",
+  "dose_text": "Paediatric dose PO once daily before breakfast: omeprazole 1 mg/kg (max 20 mg usual, 40 mg specialist); esomeprazole age/weight bands 5-20 mg; pantoprazole/lansoprazole specialist weight bands. Granules/sachet for young children.",
+  "dose_detail": "40 mg/day specialist omeprazole",
+  "frequency": "Once daily",
+  "flags": [
+   "specialist_only",
+   "paediatric"
+  ],
+  "regimens": [
+   {
+    "unit": "mg",
+    "low": 16,
+    "high": 16,
+    "capped": false,
+    "cap": 20,
+    "line": "1 mg/kg × 16 kg = 16 mg",
+    "ml": null,
+    "reg": {
+     "unit": "mg",
+     "min_per_kg": 1,
+     "max_per_kg": 1,
+     "per": "unspecified",
+     "max_absolute_dose": {
+      "value": 20,
+      "unit": "mg"
+     },
+     "route_hints": [
+      "PO"
+     ],
+     "snippet": "c dose PO once daily before breakfast: omeprazole 1 mg/kg (max 20 mg usual, 40 mg specialist); es"
+    }
+   }
+  ],
+  "bsa": false,
+  "abs": null
+ },
+ {
+  "id": 3077,
+  "brand": "ديجوكسين",
+  "brandEn": "Digoxin",
+  "generic": "Digoxin",
+  "form": "Ampoule",
+  "strength": "0.5 mg/2 mL",
+  "specialty": "الطوارئ والعناية المركزة",
+  "dose_text": "AF rate control/HF: loading 0.75-1.5 mg IV/oral divided over 24 h in monitored setting, renal/elderly lower; maintenance 62.5-250 micrograms OD",
+  "dose_detail": "Loading per protocol",
+  "frequency": "OD maintenance",
+  "flags": [],
+  "regimens": [],
+  "bsa": false,
+  "abs": null
+ },
+ {
+  "id": 9424,
+  "brand": "سيفاكسون",
+  "brandEn": "Cefaxone",
+  "generic": "Ceftriaxone",
+  "form": "Vial for injection",
+  "strength": "1000 mg",
+  "specialty": "طب الأطفال",
+  "dose_text": "Paediatric dose: 50 mg/kg IV/IM once daily; meningitis/severe 80-100 mg/kg once daily specialist. Neonate: AVOID if hyperbilirubinaemia/preterm or IV calcium - use cefotaxime.",
+  "dose_detail": "100 mg/kg/day; max 4 g/day",
+  "frequency": "Once daily",
+  "flags": [
+   "specialist_only",
+   "paediatric"
+  ],
+  "regimens": [
+   {
+    "unit": "mg",
+    "low": 800,
+    "high": 800,
+    "capped": false,
+    "cap": null,
+    "line": "50 mg/kg × 16 kg = 800 mg",
+    "ml": null,
+    "reg": {
+     "unit": "mg",
+     "min_per_kg": 50,
+     "max_per_kg": 50,
+     "per": "unspecified",
+     "max_absolute_dose": null,
+     "route_hints": [
+      "IV",
+      "IM"
+     ],
+     "snippet": "Paediatric dose: 50 mg/kg IV/IM once daily; meningitis/severe 80-"
+    }
+   },
+   {
+    "unit": "mg",
+    "low": 1280,
+    "high": 1600,
+    "capped": false,
+    "cap": null,
+    "line": "80–100 mg/kg × 16 kg = 1280–1600 mg",
+    "ml": null,
+    "reg": {
+     "unit": "mg",
+     "min_per_kg": 80,
+     "max_per_kg": 100,
+     "per": "unspecified",
+     "max_absolute_dose": null,
+     "route_hints": [
+      "IV",
+      "IM"
+     ],
+     "snippet": "ose: 50 mg/kg IV/IM once daily; meningitis/severe 80-100 mg/kg once daily specialist. Neonate: AVOID i"
+    }
+   }
+  ],
+  "bsa": false,
+  "abs": null
+ }
+]

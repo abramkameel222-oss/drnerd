@@ -1,0 +1,1 @@
+return (function(){var t=document.body.innerText;var need=["16", "1 mg/kg × 16 kg = 16 mg"];return need.map(function(x){return [x, t.indexOf(x)>-1];});})()

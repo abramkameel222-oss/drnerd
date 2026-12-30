@@ -12,6 +12,7 @@ const STORE = {
   weight: 'drnerd.weight',
   age: 'drnerd.age',
   ageUnit: 'drnerd.ageunit',
+  ageCat: 'drnerd.agecat',
   recents: 'drnerd.recents',
   favs: 'drnerd.favs',
 };
@@ -112,6 +113,10 @@ const state = {
   weight: readStore(STORE.weight, 16),
   ageMonths: readStore(STORE.age, null),   // null = not entered
   ageUnit: readStore(STORE.ageUnit, 'mo'),
+  ageCat: readStore(STORE.ageCat, ''),
+  letter: '',
+  list: [],
+  multi: [],
   query: '',
   results: [],
   specialty: '',
@@ -149,6 +154,7 @@ function decodeCat(cat) {
     const row = { i, ba: vals[0], be: vals[1], g: vals[2], f: vals[3], s: vals[4], sp: vals[5], c: cat.c[i] === '1' };
     row.nba = norm(row.ba); row.nbe = norm(row.be); row.ng = norm(row.g);
     row.canon = canonRaw ? parseInt(canonRaw.substr(i * 4, 4), 36) : i;
+    row.multi = !!(cat.mc && cat.mc[i] === '1');
     const merged = specMerge[String(row.canon)];
     row.specs = merged ? merged.map((x) => dicts[5][x]) : [row.sp];
     rows[i] = row;
@@ -179,6 +185,14 @@ async function boot() {
     ]);
     state.cat = decodeCat(cat);
     state.idx = decodeNames(names);
+    const byCanon = new Map();
+    state.cat.rows.forEach((r) => { if (!byCanon.has(r.canon)) byCanon.set(r.canon, r); });
+    state.list = [...byCanon.values()].sort((a, b) => {
+      const x = (a.be || a.ba || '').trim().toLowerCase();
+      const y = (b.be || b.ba || '').trim().toLowerCase();
+      return x.localeCompare(y);
+    });
+    state.multi = state.cat.rows.map((r) => r.multi);
     state.loading = false;
     $('#app').hidden = false;
     hideSplash();
@@ -448,7 +462,7 @@ function topbarBrand() {
   setTopbar(`
     <a class="brand" href="#/home">
       <img src="img/logo-128.png" alt="">
-      <div><div class="bn">Dr Nerd</div><div class="bs">Weight-based dosing reference</div></div>
+      <div><div class="bn">Dr Nerd</div><div class="bs">Dosing reference</div></div>
     </a>
   `);
 }
@@ -465,149 +479,133 @@ function topbarPage(title, opts = {}) {
   if (b) b.onclick = () => { history.length > 1 ? history.back() : (location.hash = '#/home'); };
 }
 
+const AGE_CATS = [
+  ['newborn', 'Newborn (under 1 month)', 'neonate'],
+  ['infant', 'Infant (under 1 year)', 'infant'],
+  ['child', 'Child (1–17 years)', 'child'],
+  ['adult', 'Adult (18–64 years)', 'adult'],
+  ['geriatric', 'Geriatric (65+ years)', 'adult'],
+];
+function ageCatLabel(key) {
+  const hit = AGE_CATS.find((x) => x[0] === key);
+  return hit ? hit[1] : 'Not selected';
+}
+function patientCategory() {
+  const hit = AGE_CATS.find((x) => x[0] === state.ageCat);
+  if (hit) return hit[2];
+  return state.weight > WEIGHT_LIMIT_KG ? 'adult' : 'child';
+}
 function patientLine() {
   const parts = [`${n(state.weight)} kg`];
-  if (state.ageMonths != null) parts.push(ageText(state.ageMonths));
+  if (state.ageCat) parts.push(ageCatLabel(state.ageCat).replace(/ \(.*\)/, ''));
   return parts.join(' · ');
 }
 
-function ageText(m) {
-  if (m == null) return '';
-  if (m < 24) return `${n(m)} mo`;
-  return `${n(Math.round((m / 12) * 10) / 10)} y`;
-}
-
-function viewHome() {
-  topbarBrand();
-  const total = state.cat ? state.cat.rows.length : 13330;
-  const cards = state.cat ? new Set(state.cat.rows.map((r) => r.canon)).size : 13101;
-  const recents = state.recents.map((id) => state.cat && state.cat.rows[id]).filter(Boolean).slice(0, 4);
-  const common = commonSpecialties();
-  return `
-    <section class="hero">
-      <div class="hero-top">
-        <div class="hero-ico"><svg viewBox="0 0 24 24"><rect x="4" y="2.5" width="16" height="19" rx="3"/><path d="M8 6.5h8M8 11h2M12 11h2M16 11h0M8 14.5h2M12 14.5h2M16 14.5h0M8 18h2M12 18h2M16 18h0"/></svg></div>
-        <div class="hero-badge">Step one</div>
-      </div>
-      <h1>Calculate a dose</h1>
-      <p>Enter the drug name, the weight and (for children) the age.</p>
-      <button class="hero-btn" id="startBtn">
-        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
-        Start
-      </button>
-    </section>
-    <div class="stats">
-      <div class="stat"><b>${cnt(cards)}</b><span>drug cards</span></div>
-      <div class="stat"><b>${cnt(state.cat ? state.cat.bySpecialty.size : 29)}</b><span>specialties</span></div>
-    </div>
-    <div class="sec-head"><h2>Common specialties</h2><a class="more" href="#/search">All</a></div>
-    <div class="chips">
-      ${common.map((s) => `<button class="chip" data-spec="${esc(s)}">${esc(specEn(s))}</button>`).join('')}
-    </div>
-    ${recents.length ? `
-      <div class="sec-head"><h2>Recently opened</h2></div>
-      <div class="cards">
-        ${recents.map(rowCard).join('')}
-      </div>` : ''}
-    <p class="disclaimer">Reference aid only — the treating physician makes the final decision.</p>
-  `;
-}
-
-function commonSpecialties() {
-  if (!state.cat) return [];
-  const all = [...state.cat.bySpecialty.keys()].filter((s) => s.indexOf(' + ') === -1);
-  const out = [];
-  for (const want of SPECIALTIES_COMMON) {
-    const hit = all.find((s) => s.indexOf(want) > -1 || want.indexOf(s) > -1);
-    if (hit && out.indexOf(hit) === -1) out.push(hit);
-  }
-  return out.slice(0, 6);
-}
-
 function rowCard(row) {
-  const extra = row.specs && row.specs.length > 1 ? ` +${row.specs.length - 1}` : '';
+  const multi = state.multi && state.multi[row.i];
   return `
     <a class="card" href="#/d/${row.canon}">
       <div class="cr">
         <div class="t1">${esc(row.be || row.ba)}</div>
-        <div class="t2">${esc(row.g)}${row.ba && norm(row.ba) !== norm(row.be) ? ' · ' + esc(row.ba) : ''}</div>
-        <div class="t3">${esc(row.f)} · ${esc(row.s)} · ${esc(specEn(row.sp))}${extra}</div>
+        <div class="t2">${esc(row.g)}</div>
+        <div class="t3">${esc(row.s || '')}${multi ? ' · <span class="badge">Multiple concentrations</span>' : ''}</div>
       </div>
       <svg class="arrow" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>
     </a>`;
 }
 
-function viewSearch() {
-  topbarPage('Calculate a dose');
+const LETTERS = ['#', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'];
+
+function viewHome() {
+  topbarBrand();
+  const rows = state.list || [];
+  const specs = state.cat ? [...state.cat.bySpecialty.keys()].sort((a, b) => specEn(a).localeCompare(specEn(b))) : [];
   return `
-    <div class="searchbar">
-      <div class="wfield">
+    <div class="pbar">
+      <div class="pf">
+        <label for="ageSel">Patient</label>
+        <select id="ageSel">
+          <option value="">Not selected</option>
+          ${AGE_CATS.map(([k, label]) => `<option value="${k}"${state.ageCat === k ? ' selected' : ''}>${esc(label)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="pf w">
         <label for="wInput">Weight</label>
         <div class="wrow"><input id="wInput" type="number" inputmode="decimal" min="0.3" max="250" step="0.1" value="${n(state.weight)}"><span class="kg">kg</span></div>
       </div>
-      <div class="wfield">
-        <label for="aInput">Age <span style="font-weight:600;opacity:.7">(optional)</span></label>
-        <div class="wrow">
-          <input id="aInput" type="number" inputmode="decimal" min="0" max="120" step="1" value="${state.ageMonths == null ? '' : n(state.ageMonths)}">
-          <select id="aUnit"><option value="mo"${state.ageUnit === 'y' ? '' : ' selected'}>mo</option><option value="y"${state.ageUnit === 'y' ? ' selected' : ''}>y</option></select>
-        </div>
-      </div>
     </div>
-    <div class="searchbar" style="margin-top:8px">
+    <div class="searchbar">
       <div class="sfield">
-        <input id="qInput" type="search" autocomplete="off" placeholder="Drug name — Arabic or English" value="${esc(state.query)}" enterkeyhint="search">
+        <input id="qInput" type="search" autocomplete="off" placeholder="Search trade or generic name" value="${esc(state.query)}" enterkeyhint="search">
         <button class="clr" id="qClear" aria-label="Clear" ${state.query ? '' : 'hidden'}>
           <svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg>
         </button>
         <svg class="mag" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
       </div>
     </div>
-    <div class="hint">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h0"/></svg>
-      Search accepts Arabic or English — spelling does not have to be exact
+    <div class="filterbar">
+      <select id="specSel">
+        <option value="">All specialties</option>
+        ${specs.map((s) => `<option value="${esc(s)}"${state.specialty === s ? ' selected' : ''}>${esc(specEn(s))}</option>`).join('')}
+      </select>
     </div>
-    <div id="results"></div>
+    <div class="letters" id="letters">
+      ${LETTERS.map((l) => `<button class="letter${state.letter === l ? ' on' : ''}" data-letter="${l}">${l}</button>`).join('')}
+    </div>
+    <div id="list"></div>
+    <p class="disclaimer">Reference aid only — the treating physician makes the final decision.</p>
   `;
+}
+
+function renderList() {
+  const box = $('#list');
+  if (!box) return;
+  const q = state.query.trim();
+  if (q.length >= 2) { renderResults(); return; }
+  let rows = state.list || [];
+  if (state.specialty) rows = rows.filter((r) => (r.specs || [r.sp]).indexOf(state.specialty) > -1);
+  if (state.letter) {
+    rows = rows.filter((r) => {
+      const ch = (r.be || r.ba || '').trim().charAt(0).toUpperCase();
+      return state.letter === '#' ? !/[A-Z]/.test(ch) : ch === state.letter;
+    });
+  }
+  if (!rows.length) { box.innerHTML = `<div class="empty">No drugs in this selection.</div>`; return; }
+  const shown = rows.slice(0, state.shown);
+  box.innerHTML = `
+    <div class="res-head"><span>${cnt(rows.length)} drug${rows.length === 1 ? '' : 's'}</span><span>${esc(state.specialty ? specEn(state.specialty) : 'All')}</span></div>
+    <div class="cards">${shown.map(rowCard).join('')}</div>
+    ${rows.length > shown.length ? `<button class="more-btn" id="moreBtn">Show more</button>` : ''}`;
+  const more = $('#moreBtn');
+  if (more) more.onclick = () => { state.shown += PER_PAGE * 2; renderList(); };
 }
 
 function renderResults() {
-  const box = $('#results');
+  const box = $('#list');
   if (!box) return;
   const q = state.query.trim();
-  if (q.length < 2) {
-    box.innerHTML = `<div class="empty">Type at least two letters of the drug name<br><span style="font-size:12.5px">e.g. amox, ventolin, بنادول</span></div>`;
-    return;
-  }
+  if (q.length < 2) { renderList(); return; }
   const res = search(q);
   state.results = res.rows;
   if (!res.rows.length) {
-    box.innerHTML = `<div class="empty">No drug with that name in the database.<br><span style="font-size:12.5px">Try part of the name or the generic name.</span></div>`;
+    box.innerHTML = `<div class="empty">No drug with that name.<br><span style="font-size:12.5px">Try part of the name or the generic name.</span></div>`;
     return;
   }
-  const shown = res.rows.slice(0, state.shown);
   box.innerHTML = `
-    ${res.strong ? '' : `<div class="note-strip">${ICON.info}<div>No exact match for that name — these are the closest results. Check the name before relying on the dose.</div></div>`}
-    <div class="res-head"><span>${cnt(res.total)} result${res.total === 1 ? '' : 's'}</span><span>Dose for ${esc(patientLine())}</span></div>
-    <div class="cards">${shown.map(rowCard).join('')}</div>
-    ${res.rows.length > shown.length ? `<button class="more-btn" id="moreBtn">Show more results</button>` : ''}
-    <div class="hint" style="justify-content:center;margin-top:14px">
-      <svg viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
-      Every number comes from the record's own dose text — not a guess
-    </div>`;
-  const more = $('#moreBtn');
-  if (more) more.onclick = () => { state.shown += PER_PAGE; renderResults(); };
+    ${res.strong ? '' : `<div class="note-strip">${ICON.info}<div>No exact match — closest results. Check the name before relying on the dose.</div></div>`}
+    <div class="res-head"><span>${cnt(res.total)} result${res.total === 1 ? '' : 's'}</span><span>${esc(patientLine())}</span></div>
+    <div class="cards">${res.rows.map(rowCard).join('')}</div>`;
 }
 
-function viewBrowse() {
-  topbarPage(specEn(state.specialty) || 'All');
-  const rows = state.cat ? (state.cat.bySpecialty.get(state.specialty) || []) : [];
-  const list = rows.slice(0, state.shown);
-  return `
-    <div class="res-head"><span>${cnt(rows.length)} drugs</span><span>${esc(specEn(state.specialty))}</span></div>
-    <div class="cards">${list.map(rowCard).join('')}</div>
-    ${rows.length > list.length ? `<button class="more-btn" id="moreBtn">Show more</button>` : ''}
-    <p class="disclaimer">Reference aid only — the treating physician makes the final decision.</p>
-  `;
+function viewResultShell(id) {
+  topbarPage('Drug', {
+    right: `<button class="icon-btn" id="favBtn" aria-label="Save">${ICON.star}</button>`,
+  });
+  return `<div id="resultBody">
+    <div class="skel" style="height:34px;width:55%;margin:10px 0 12px"></div>
+    <div class="skel" style="height:120px;margin-bottom:12px"></div>
+    <div class="skel" style="height:64px;margin-bottom:12px"></div>
+  </div>`;
 }
 
 const ICON = {
@@ -636,38 +634,6 @@ function viewResultShell(id) {
   </div>`;
 }
 
-const PAED_CATS = ['neonate', 'infant', 'child', 'adolescent'];
-const AGE_LABEL = { neonate: 'neonate', infant: 'infant', child: 'child', adolescent: 'adolescent', adult: 'adult' };
-
-function patientCategory() {
-  if (state.ageMonths != null) {
-    if (state.ageMonths < 1) return 'neonate';
-    if (state.ageMonths < 12) return 'infant';
-    if (state.ageMonths <= 144) return 'child';
-    if (state.ageMonths <= 216) return 'adolescent';
-    return 'adult';
-  }
-  return state.weight > WEIGHT_LIMIT_KG ? 'adult' : 'child';
-}
-
-function regimenFits(reg, cat) {
-  const a = reg.age_category;
-  if (!a) return true;
-  if (PAED_CATS.indexOf(a) > -1) return PAED_CATS.indexOf(cat) > -1;
-  return true;
-}
-
-function doseCard(c, reg, kg) {
-  const tag = PER_TAG[c.mode];
-  return `
-      <div class="dose-card">
-        <div class="dl">${esc(MODE_HEAD[c.mode])}</div>
-        <div class="dose-big">${rangeIso(c.low, c.high)} <small>${esc(unitAr(c.unit))}</small>${weightChip(kg)}</div>
-        <div class="dose-freq">${esc(tag)}</div>
-        <div class="calc-line">${esc(calcLine(reg, kg, c))}</div>
-      </div>`;
-}
-
 async function renderResult(id) {
   const body = $('#resultBody');
   let rec;
@@ -679,7 +645,7 @@ async function renderResult(id) {
   }
   if (!rec) { body.innerHTML = `<div class="err">No record with that id.</div>`; return; }
   const f = rec.f;
-  const calc = rec.calc;
+  const calc = rec.calc || {};
   const kg = state.weight;
   const isFav = state.favs.indexOf(id) > -1;
   const favBtn = $('#favBtn');
@@ -695,139 +661,99 @@ async function renderResult(id) {
 
   const row = state.cat && state.cat.rows[id];
   const specs = (row && row.specs && row.specs.length) ? row.specs : [f.specialty_ar];
-  const regsAll = calc && Array.isArray(calc.regimens) ? calc.regimens : [];
+  const regsAll = Array.isArray(calc.regimens) ? calc.regimens : [];
   const cat = patientCategory();
-  const adultMode = cat === 'adult';
-  const fits = regsAll.filter((r) => PER_MODE[r.per] && regimenFits(r, cat));
-  const skippedAge = regsAll.filter((r) => PER_MODE[r.per] && !regimenFits(r, cat)).length;
-  const noPeriod = regsAll.filter((r) => !PER_MODE[r.per]).length;
-  const adultDoses = (calc && calc.adult_doses) || [];
-  const flags = (calc && calc.flags) || [];
   const conc = concentration(f.strength);
-  const bsaish = BSA_RE.test(f.dose_text || '');
-  const shown = [];
+  const ud = calc.unit_dose || null;
+  const indications = calc.indications || [];
 
-  const mlLine = (c, ml) => (ml
-    ? `<div class="dose-sep"></div><div class="ml-line">= ${rangeIso(ml.low, ml.high)} mL ${esc(PER_TAG[c.mode])} · record concentration <span class="ltr">${esc(f.strength)}</span></div>`
-    : '');
-  const splitLine = (c) => {
-    if (c.mode !== 'day') return '';
-    const fd = freqDoses(f.frequency);
-    if (!fd) return '';
-    if (fd.lo === fd.hi && fd.hi > 1) {
-      return `<div class="ml-line">= ${rangeIso(c.low / fd.hi, c.high / fd.hi)} ${esc(unitAr(c.unit))} per dose — divided into ${n(fd.hi)} doses/day</div>`;
+  // one group per indication (most records have a single one)
+  const groups = new Map();
+  regsAll.forEach((r) => {
+    const k = r.indication || '';
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(r);
+  });
+  if (!groups.size) groups.set('', []);
+
+  let doseInner = '';
+  const groupKeys = [...groups.keys()];
+  groupKeys.forEach((k, gi) => {
+    const regs = groups.get(k);
+    const fits = regs.filter((r) => PER_MODE[r.per] && regimenFits(r, cat));
+    const chips = groupKeys.length > 1 ? `<div class="chips" style="margin-bottom:8px">${groupKeys.map((x) => `<span class="chip${x === k ? ' on' : ''}">${esc(x || 'Dose')}</span>`).join('')}</div>` : '';
+    let inner = '';
+    if (fits.length) {
+      inner = fits.map((reg) => {
+        const c = computeRegimen(reg, kg);
+        return `<div class="dose-card">
+          <div class="dl">${esc(MODE_HEAD[c.mode])}${c.mode === 'dose' ? '' : ''}</div>
+          <div class="dose-big">${rangeIso(c.low, c.high)} <small>${esc(unitAr(c.unit))}</small>${weightChip(kg)}</div>
+          <div class="dose-freq">${esc(PER_TAG[c.mode])}${reg.frequency ? ' · ' + esc(reg.frequency) : ''}</div>
+          ${unitsLine(c, ud)}
+          <div class="calc-line">${esc(calcLine(reg, kg, c))}</div>
+        </div>`;
+      }).join('');
+    } else if (ud) {
+      inner = `<div class="dose-card">
+        <div class="dl">Dose from source</div>
+        <div class="dose-big">${rangeIso(ud.units_low, ud.units_high)} <small>${esc(ud.noun)}</small></div>
+        <div class="calc-line">${n(ud.dose_low)}${ud.dose_high !== ud.dose_low ? '–' + n(ud.dose_high) : ''} ${esc(ud.dose_unit)} ÷ ${n(ud.per_unit)} ${esc(ud.per_unit_unit)} per ${esc(ud.noun.replace(/s$/, ''))}</div>
+      </div>`;
+    } else {
+      inner = `<div class="empty" style="text-align:left;padding:6px 0">No weight-based dose in this record.</div>`;
     }
-    if (fd.lo !== fd.hi) return `<div class="ml-line">Daily total — the record says divided doses; see frequency</div>`;
-    return '';
-  };
+    const clause = regs.length ? (regs[0].evidence || '') : '';
+    doseInner += `${gi ? '<div style="height:10px"></div>' : ''}${chips}${inner}${clause ? `<div class="clause">${esc(clause)}</div>` : ''}`;
+  });
 
-  let doseHtml = '';
-  if (fits.length === 1) {
-    const c = computeRegimen(fits[0], kg);
-    const ml = showMl(mlFor(c, conc));
-    doseHtml = `
-      <div class="dose-card">
-        <div class="dl">${esc(MODE_HEAD[c.mode])}${adultMode ? ' · adult' : ''}</div>
-        <div class="dose-big">${rangeIso(c.low, c.high)} <small>${esc(unitAr(c.unit))}</small>${weightChip(kg)}</div>
-        <div class="dose-freq">${esc(PER_TAG[c.mode])}</div>
-        ${splitLine(c)}
-        ${ml ? mlLine(c, ml) : ''}
-        <div class="calc-line">${esc(calcLine(fits[0], kg, c))}</div>
-      </div>`;
-  } else if (fits.length > 1) {
-    const first = computeRegimen(fits[0], kg);
-    const rest = fits.slice(1).map((reg, i) => {
-      const c = computeRegimen(reg, kg);
-      const ml = showMl(mlFor(c, conc));
-      return `<div class="reg-block">
-        <div class="rn">Regimen ${n(i + 2)}${reg.scenario ? ' · ' + esc(reg.scenario) : ''}${reg.route ? ' · ' + esc(reg.route) : ''}</div>
-        <div class="rv">${rangeIso(c.low, c.high)} <small>${esc(unitAr(c.unit))}</small> <small style="font-weight:700;color:var(--brown-2)">${esc(PER_TAG[c.mode])}</small></div>
-        ${splitLine(c)}
-        ${ml ? mlLine(c, ml) : ''}
-        <div class="calc-line">${esc(calcLine(reg, kg, c))}</div>
-      </div>`;
-    }).join('');
-    doseHtml = `
-      <div class="dose-card">
-        <div class="dl">First regimen${adultMode ? ' · adult' : ''} — ${esc(MODE_HEAD[first.mode])}</div>
-        <div class="dose-big">${rangeIso(first.low, first.high)} <small>${esc(unitAr(first.unit))}</small>${weightChip(kg)}</div>
-        <div class="dose-freq">${esc(PER_TAG[first.mode])}</div>
-        ${splitLine(first)}
-        ${first && showMl(mlFor(first, conc)) ? mlLine(first, showMl(mlFor(first, conc))) : ''}
-        <div class="calc-line">${esc(calcLine(fits[0], kg, first))}</div>
-      </div>
-      <button class="more-btn" id="allRegs">Other regimens (${cnt(fits.length - 1)})</button>
-      <div id="regsList" hidden style="margin-top:11px">${rest}</div>`;
-  }
+  const compInner = `
+    <div class="kv"><span>Generic</span><b>${esc(f.generic)}</b></div>
+    <div class="kv"><span>Strength</span><b class="ltr">${esc(f.strength || '—')}</b></div>
+    <div class="kv"><span>Form</span><b>${esc(f.form)}</b></div>
+    ${conc ? `<div class="kv"><span>Concentration</span><b class="ltr">${n(conc.per)} ${esc(conc.unit)}/mL</b></div>` : ''}`;
 
-  const adultEvidence = [...new Set(adultDoses.map((d) => d.evidence).filter(Boolean))].slice(0, 2);
-  const adultCard = (adultDoses.length && (adultMode || !fits.length))
-    ? `<div class="lbox"><div class="lh">${ICON.info}<span>Adult dose — from source</span></div>
-        ${adultDoses.map((d) => `<div class="lb ltr" style="font-weight:800">${esc(d.text)}</div>`).join('')}
-        ${adultEvidence.map((e) => `<div class="lb" style="font-size:12px;color:var(--brown-3)">${esc(e)}</div>`).join('')}
-        <div class="lb" style="font-size:12px;color:var(--brown-3)">Verbatim from the record — not weight-based.</div></div>`
+  const adminInner = `
+    <div class="kv"><span>Route</span><b>${esc(f.route_en || '—')}</b></div>
+    <div class="kv"><span>Frequency</span><b class="ltr">${esc(f.frequency || 'Not stated in source')}</b></div>
+    ${f.note ? `<div class="lb" style="margin-top:6px">${esc(f.note)}</div>` : ''}`;
+
+  const tradeNames = (calc.trade_names || []).filter((x) => x && x !== (f.brand_en || f.brand_ar));
+  const tradeInner = tradeNames.length
+    ? `<div class="lb">${tradeNames.map((x) => `<span class="tag" style="margin:3px 4px 3px 0">${esc(x)}</span>`).join('')}</div>`
     : '';
-
-  const noDoseLine = !fits.length && !adultDoses.length
-    ? `<div class="lbox warn"><div class="lh">${ICON.warn}<span>${adultMode ? 'No adult dose in this record.' : 'No weight-based dose in this record.'}</span></div></div>`
-    : '';
-
-  const notes = [];
-  if (adultMode && regsAll.some((r) => PER_MODE[r.per] && !regimenFits(r, cat))) {
-    notes.push(`Adult dosing — paediatric weight-based calculation not applied.`);
-  }
-  if (skippedAge && fits.length) notes.push(`${cnt(skippedAge)} paediatric regimen(s) here are not used for this input.`);
-  if (noPeriod) notes.push('A regimen has no stated period — not calculated.');
-  const rateReg = fits.find((r) => PER_MODE[r.per] === 'hour' || PER_MODE[r.per] === 'minute');
-  if (rateReg) notes.push('Infusion rate — not a bolus dose.');
-  const courseReg = fits.find((r) => PER_MODE[r.per] === 'course' || PER_MODE[r.per] === 'year');
-  if (courseReg) notes.push('Cumulative course total — not a single dose.');
-  if (bsaish && fits.length) notes.push('Record mentions BSA/AUC — numbers use the weight-based part only.');
-  if (flags.indexOf('combination_product') > -1 && fits.length) notes.push('Combination product — the number is for the component named in the source.');
-  const noteHtml = notes.length
-    ? `<div class="note-strip">${ICON.info}<div>${notes.map(esc).join('<br>')}</div></div>` : '';
-
-  const boxes = [];
-  boxes.push(`<div class="ibox"><div class="il">${ICON.form}<span>Form</span></div><div class="iv" dir="auto">${esc(f.form)}</div></div>`);
-  boxes.push(`<div class="ibox"><div class="il">${ICON.conc}<span>Strength</span></div><div class="iv ltr">${esc(f.strength || '—')}</div>${conc ? `<div class="is ltr">${n(conc.per)} ${esc(conc.unit)}/mL</div>` : ''}</div>`);
-  boxes.push(`<div class="ibox"><div class="il">${ICON.route}<span>Route</span></div><div class="iv">${esc(f.route_en || '—')}</div></div>`);
-  boxes.push(`<div class="ibox"><div class="il">${ICON.freq}<span>Frequency</span></div><div class="iv ltr">${esc(f.frequency || 'Not stated in source')}</div>${fits[0] && fits[0].frequency ? `<div class="is ltr">${esc(fits[0].frequency)}</div>` : ''}</div>`);
 
   body.innerHTML = `
     <div class="rhead">
       <div class="rb">${esc(f.brand_en || f.brand_ar)}</div>
-      <div class="re" dir="auto">${esc(f.brand_ar)} · ${esc(f.generic)}</div>
+      <div class="re" dir="auto">${esc(f.brand_ar)}</div>
       <div class="rg">${specs.map(specEn).map(esc).join(' · ')}</div>
     </div>
     <div class="tags">
       <span class="tag">${esc(f.form)}</span>
       <span class="tag ltr">${esc(f.strength || '—')}</span>
-      <span class="tag">${esc(f.route_en || '')}</span>
       <button class="tag w" id="patientTag" style="border:0;cursor:pointer">${esc(patientLine())}</button>
     </div>
-    ${noteHtml}
-    ${doseHtml}
-    ${adultCard}
-    ${noDoseLine}
-    <div class="grid2">${boxes.join('')}</div>
-    ${f.side_effects ? `<div class="lbox"><div class="lh">${ICON.warn}<span>Side effects</span></div><div class="lb">${esc(f.side_effects)}</div></div>` : ''}
-    ${f.warnings ? `<div class="lbox"><div class="lh">${ICON.shield}<span>Cautions</span></div><div class="lb">${esc(f.warnings)}</div></div>` : ''}
-    ${f.renal_hepatic_pregnancy ? `<div class="lbox"><div class="lh">${ICON.kidney}<span>Renal / hepatic / pregnancy</span></div><div class="lb">${esc(f.renal_hepatic_pregnancy)}</div></div>` : ''}
-    ${f.note ? `<div class="lbox"><div class="lh">${ICON.note}<span>Note from source</span></div><div class="lb">${esc(f.note)}</div></div>` : ''}
-    ${f.dose_text ? `<div class="lbox raw"><div class="lh">${ICON.source}<span>Source dose text</span></div><div class="lb">${esc(f.dose_text)}</div></div>` : ''}
-    ${f.source ? `<div class="lbox"><div class="lh">${ICON.source}<span>Source</span></div><div class="lb" style="font-size:12.5px">${esc(f.source)}</div></div>` : ''}
+    <button class="more-btn" id="collapseAll" style="margin:6px 0 10px">Collapse all</button>
+    ${section('comp', 'Composition', compInner, true)}
+    ${section('dose', 'Dose', doseInner, true)}
+    ${section('admin', 'Administration', adminInner, false)}
+    ${section('se', 'Side effects', f.side_effects ? `<div class="lb">${esc(f.side_effects)}</div>` : '', false)}
+    ${section('cau', 'Cautions', f.warnings ? `<div class="lb">${esc(f.warnings)}</div>` : '', false)}
+    ${section('preg', 'Pregnancy & lactation', f.renal_hepatic_pregnancy ? `<div class="lb">${esc(f.renal_hepatic_pregnancy)}</div>` : '', false)}
+    ${section('trade', 'More trade names in Egypt', tradeInner, false)}
+    ${section('src', 'Source', f.source ? `<div class="lb" style="font-size:12.5px">${esc(f.source)}</div>` : '', false)}
     <p class="disclaimer">Reference aid only — the treating physician makes the final decision.</p>
   `;
 
   const pTag = $('#patientTag');
   if (pTag) pTag.onclick = () => openPatientSheet(() => renderResult(id));
-
-  const allBtn = $('#allRegs');
-  if (allBtn) allBtn.onclick = () => {
-    const list = $('#regsList');
-    if (!list) return;
-    list.hidden = !list.hidden;
-    allBtn.textContent = list.hidden ? `Other regimens (${cnt(fits.length - 1)})` : 'Hide other regimens';
+  const ca = $('#collapseAll');
+  if (ca) ca.onclick = () => {
+    const secs = [...document.querySelectorAll('.sec')];
+    const anyOpen = secs.some((x) => x.open);
+    secs.forEach((x) => { x.open = !anyOpen; });
+    ca.textContent = anyOpen ? 'Expand all' : 'Collapse all';
   };
 }
 
@@ -944,42 +870,7 @@ function render() {
     addRecent(+r.arg);
     return;
   }
-  if (r.name === 'search') {
-    setTab('search');
-    view.innerHTML = viewSearch();
-    const q = $('#qInput'), w = $('#wInput');
-    q.addEventListener('input', () => {
-      state.query = q.value;
-      state.shown = PER_PAGE;
-      const c = $('#qClear');
-      if (c) c.hidden = !q.value;
-      renderResults();
-    });
-    const qc = $('#qClear');
-    if (qc) qc.onclick = () => {
-      q.value = ''; state.query = ''; state.shown = PER_PAGE;
-      qc.hidden = true; q.focus(); renderResults();
-    };
-    w.addEventListener('input', () => {
-      const v = parseFloat(w.value.replace(',', '.'));
-      if (isFinite(v) && v > 0 && v <= 300) { state.weight = v; writeStore(STORE.weight, v); renderResults(); }
-    });
-    w.addEventListener('blur', () => { if (!(state.weight > 0)) { state.weight = 16; w.value = '16'; } });
-    const a = $('#aInput'), au = $('#aUnit');
-    const applyAge = () => {
-      const raw = parseFloat(String(a.value).replace(',', '.'));
-      if (!isFinite(raw) || raw <= 0) { state.ageMonths = null; writeStore(STORE.age, null); renderResults(); return; }
-      const months = au.value === 'y' ? Math.round(raw * 12) : Math.round(raw);
-      state.ageMonths = months > 0 && months <= 1440 ? months : null;
-      writeStore(STORE.age, state.ageMonths);
-      renderResults();
-    };
-    a.addEventListener('input', applyAge);
-    au.addEventListener('change', applyAge);
-    renderResults();
-    if (!q.value) setTimeout(() => q.focus(), 60);
-    return;
-  }
+  if (r.name === 'search') { location.hash = '#/home'; return; }
   if (r.name === 'fav') { setTab('fav'); view.innerHTML = viewFav(); return; }
   if (r.name === 'me') { setTab('me'); view.innerHTML = viewMe(); wireMe(); return; }
   if (r.name === 'spec' && r.arg) {
@@ -994,13 +885,38 @@ function render() {
   setTab('home');
   view.innerHTML = viewHome();
   wireHome();
+  renderList();
 }
 
 function wireHome() {
-  const start = $('#startBtn');
-  if (start) start.onclick = () => { location.hash = '#/search'; };
-  document.querySelectorAll('[data-spec]').forEach((el) => {
-    el.onclick = () => { location.hash = '#/spec/' + encodeURIComponent(el.dataset.spec); };
+  const q = $('#qInput'), w = $('#wInput'), age = $('#ageSel'), spec = $('#specSel');
+  if (q) {
+    q.addEventListener('input', () => {
+      state.query = q.value;
+      state.shown = PER_PAGE * 2;
+      const c = $('#qClear');
+      if (c) c.hidden = !q.value;
+      renderList();
+    });
+    const qc = $('#qClear');
+    if (qc) qc.onclick = () => { q.value = ''; state.query = ''; qc.hidden = true; q.focus(); renderList(); };
+  }
+  if (w) {
+    w.addEventListener('input', () => {
+      const v = parseFloat(w.value.replace(',', '.'));
+      if (isFinite(v) && v > 0 && v <= 300) { state.weight = v; writeStore(STORE.weight, v); }
+    });
+    w.addEventListener('blur', () => { if (!(state.weight > 0)) { state.weight = 16; w.value = '16'; } });
+  }
+  if (age) age.onchange = () => { state.ageCat = age.value; writeStore(STORE.ageCat, age.value); };
+  if (spec) spec.onchange = () => { state.specialty = spec.value; state.shown = PER_PAGE * 2; renderList(); };
+  document.querySelectorAll('[data-letter]').forEach((el) => {
+    el.onclick = () => {
+      state.letter = state.letter === el.dataset.letter ? '' : el.dataset.letter;
+      state.shown = PER_PAGE * 2;
+      document.querySelectorAll('[data-letter]').forEach((x) => x.classList.toggle('on', x.dataset.letter === state.letter));
+      renderList();
+    };
   });
 }
 

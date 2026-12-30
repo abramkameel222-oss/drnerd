@@ -1,0 +1,196 @@
+[
+ {
+  "id": 11843,
+  "brand_ar": "فنتولين",
+  "brand_en": "Ventolin",
+  "form": "Syrup",
+  "strength": "2 mg/5 ml",
+  "specialty": "الصدر والجهاز التنفسي",
+  "dose_text": "2-4 mg TDS-QDS (oral less preferred than inhaled) | Paediatric: 0.1-0.2 mg/kg/dose TDS-QDS (max 4 mg/dose)",
+  "dose_detail": "16 mg/day",
+  "frequency": "TDS-QDS",
+  "expect": [
+   "1.6–3.2",
+   "0.1–0.2 mg/kg/dose × 16 kg = 1.6–3.2 mg",
+   "4–8"
+  ],
+  "regimens": [
+   {
+    "range": "1.6–3.2",
+    "unit": "mg",
+    "line": "0.1–0.2 mg/kg/dose × 16 kg = 1.6–3.2 mg",
+    "ml": "4–8",
+    "per": "per dose"
+   }
+  ]
+ },
+ {
+  "id": 499,
+  "brand_ar": "أتور",
+  "brand_en": "Ator",
+  "form": "Tablet",
+  "strength": "10 mg",
+  "specialty": "القلب والباطنة",
+  "dose_text": "10-20 mg OD, titrate; ACS/high risk 40-80 mg OD | Paediatric: HeFH specialist 10-20 mg/day",
+  "dose_detail": "80 mg/day",
+  "frequency": "OD",
+  "expect": [],
+  "regimens": []
+ },
+ {
+  "id": 3113,
+  "brand_ar": "فانكومايسين",
+  "brand_en": "Vancomycin",
+  "form": "Injection/infusion",
+  "strength": "1 g vial",
+  "specialty": "الطوارئ والعناية المركزة",
+  "dose_text": "Loading 20-35 mg/kg IV then 15-20 mg/kg q8-12h AUC/trough guided",
+  "dose_detail": "AUC-guided",
+  "frequency": "q8-12h",
+  "expect": [
+   "320–560",
+   "20–35 mg/kg × 16 kg = 320–560 mg",
+   "240–320",
+   "15–20 mg/kg × 16 kg = 240–320 mg"
+  ],
+  "regimens": [
+   {
+    "range": "320–560",
+    "unit": "mg",
+    "line": "20–35 mg/kg × 16 kg = 320–560 mg",
+    "ml": null,
+    "per": "unspecified"
+   },
+   {
+    "range": "240–320",
+    "unit": "mg",
+    "line": "15–20 mg/kg × 16 kg = 240–320 mg",
+    "ml": null,
+    "per": "unspecified"
+   }
+  ]
+ },
+ {
+  "id": 10817,
+  "brand_ar": "لانتوس",
+  "brand_en": "Lantus",
+  "form": "Pen/Vial SC",
+  "strength": "100 units/mL pen/vial",
+  "specialty": "طب الأطفال",
+  "dose_text": "Paediatric dose SC specialist: total daily dose approx 0.5-1 unit/kg/day divided basal-bolus/pump, titrated by glucose/CGM, meals, illness/DKA protocol hospital. Never omit basal in T1DM.",
+  "dose_detail": "Titrated; DKA protocol specialist",
+  "frequency": "Basal-bolus SC",
+  "expect": [
+   "8–16",
+   "0.5–1 unit/kg/day × 16 kg = 8–16 unit",
+   "0.08–0.16"
+  ],
+  "regimens": [
+   {
+    "range": "8–16",
+    "unit": "unit",
+    "line": "0.5–1 unit/kg/day × 16 kg = 8–16 unit",
+    "ml": "0.08–0.16",
+    "per": "per day"
+   }
+  ]
+ },
+ {
+  "id": 10377,
+  "brand_ar": "لوسيك",
+  "brand_en": "Losec",
+  "form": "Capsule/Tablet/Sachet (age-appropriate)",
+  "strength": "10 mg",
+  "specialty": "طب الأطفال",
+  "dose_text": "Paediatric dose PO once daily before breakfast: omeprazole 1 mg/kg (max 20 mg usual, 40 mg specialist); esomeprazole age/weight bands 5-20 mg; pantoprazole/lansoprazole specialist weight bands. Granules/sachet for young children.",
+  "dose_detail": "40 mg/day specialist omeprazole",
+  "frequency": "Once daily",
+  "expect": [
+   "16",
+   "1 mg/kg × 16 kg = 16 mg"
+  ],
+  "regimens": [
+   {
+    "range": "16",
+    "unit": "mg",
+    "line": "1 mg/kg × 16 kg = 16 mg",
+    "ml": null,
+    "per": "unspecified"
+   }
+  ]
+ },
+ {
+  "id": 9814,
+  "brand_ar": "أموكسيل",
+  "brand_en": "Amoxil",
+  "form": "Suspension",
+  "strength": "125 mg/5 mL",
+  "specialty": "طب الأطفال",
+  "dose_text": "Paediatric dose: 15 mg/kg/dose PO q8h (45 mg/kg/day) standard; high-dose AOM/pneumonia per guideline up to 30-45 mg/kg/dose q12h (80-90 mg/kg/day). Volume below calculated at 15 mg/kg q8h unless stated. Volume at this concentration (125 mg/5 mL): 0.6 mL/kg/dose (e.g. 10 kg = 6 mL; 20 kg = 12 mL).",
+  "dose_detail": "90 mg/kg/day high-dose; max 1 g/dose standard (specialist higher)",
+  "frequency": "q8h (or q12h high-dose regimen)",
+  "expect": [
+   "240",
+   "15 mg/kg/dose × 16 kg = 240 mg",
+   "9.6",
+   "720",
+   "45 mg/kg/day × 16 kg = 720 mg",
+   "28.8",
+   "480–720",
+   "30–45 mg/kg/dose × 16 kg = 480–720 mg",
+   "19.2–28.8",
+   "1280–1440",
+   "80–90 mg/kg/day × 16 kg = 1280–1440 mg",
+   "51.2–57.6",
+   "240",
+   "15 mg/kg × 16 kg = 240 mg",
+   "9.6",
+   "9.6",
+   "0.6 ml/kg/dose × 16 kg = 9.6 ml"
+  ],
+  "regimens": [
+   {
+    "range": "240",
+    "unit": "mg",
+    "line": "15 mg/kg/dose × 16 kg = 240 mg",
+    "ml": "9.6",
+    "per": "per dose"
+   },
+   {
+    "range": "720",
+    "unit": "mg",
+    "line": "45 mg/kg/day × 16 kg = 720 mg",
+    "ml": "28.8",
+    "per": "per day"
+   },
+   {
+    "range": "480–720",
+    "unit": "mg",
+    "line": "30–45 mg/kg/dose × 16 kg = 480–720 mg",
+    "ml": "19.2–28.8",
+    "per": "per dose"
+   },
+   {
+    "range": "1280–1440",
+    "unit": "mg",
+    "line": "80–90 mg/kg/day × 16 kg = 1280–1440 mg",
+    "ml": "51.2–57.6",
+    "per": "per day"
+   },
+   {
+    "range": "240",
+    "unit": "mg",
+    "line": "15 mg/kg × 16 kg = 240 mg",
+    "ml": "9.6",
+    "per": "unspecified"
+   },
+   {
+    "range": "9.6",
+    "unit": "ml",
+    "line": "0.6 ml/kg/dose × 16 kg = 9.6 ml",
+    "ml": null,
+    "per": "per dose"
+   }
+  ]
+ }
+]
