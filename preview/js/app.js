@@ -501,10 +501,12 @@ function patientCatLabel(cat) {
 
 // what the source's own text says about the patient this dose belongs to
 function refDoseLabel(text) {
-  const t = String(text || '').toLowerCase();
-  if (/pa?ediatric|paediatric|infant|neonat|adolesc|\bchild|\bchildren/.test(t)) return { label: 'Reference dose — paediatric', kind: 'paed' };
-  if (/\bmg\s*\/\s*kg|per kg|weight[- ]based|\bkg\b/.test(t)) return { label: 'Reference dose — weight stated in source', kind: 'weight' };
-  return { label: 'Reference dose — adult / not weight-adjusted', kind: 'adult' };
+  const parts = textParts(text).filter((p) => DOSE_RE.test(p.text));
+  if (!parts.length) return { label: 'Source note — no dose stated', kind: 'note' };
+  const kinds = new Set(parts.map((p) => p.kind));
+  if (kinds.size === 1 && kinds.has('paed')) return { label: 'Reference dose — paediatric', kind: 'paed' };
+  if (kinds.size === 1 && (kinds.has('adult') || kinds.has('neutral'))) return { label: 'Reference dose — adult', kind: 'adult' };
+  return { label: 'Reference dose — adult and paediatric in source', kind: 'mixed' };
 }
 
 function patientLine() {
@@ -649,10 +651,25 @@ function viewResultShell(id) {
 const PAED_CATS = ['neonate', 'infant', 'child', 'adolescent'];
 
 function regimenFits(reg, cat) {
+  const paedPatient = PAED_CATS.indexOf(cat) > -1;
+  // a clause that sits in the paediatric part of the text never computes for an adult
+  if (reg.pk === 'paed' && !paedPatient) return false;
+  if (reg.pk === 'adult' && paedPatient) return false;
   const a = reg.age_category;
   if (!a) return true;
-  if (PAED_CATS.indexOf(a) > -1) return PAED_CATS.indexOf(cat) > -1;
+  if (PAED_CATS.indexOf(a) > -1) return paedPatient;
   return true;
+}
+
+// the dose text split on "|" into adult / paediatric / neutral parts
+const PAED_RE = /pa?ediatric|infant|neonat|adolesc|\bchild|\bchildren/i;
+const ADULT_RE = /\badult/i;
+const DOSE_RE = /\d\s*(mg|mcg|g|ml|iu|units?|unit|tabs?|tablets?|caps?|capsules?|supp|sachets?|amp|ampoules?|vial|vials?|puff|puffs|drops?|gtt)\b|\d\s*\/\s*kg/i;
+function textParts(text) {
+  return String(text || '').split('|').map((x) => x.trim()).filter(Boolean).map((x) => ({
+    kind: PAED_RE.test(x) ? 'paed' : (ADULT_RE.test(x) ? 'adult' : 'neutral'),
+    text: x,
+  }));
 }
 
 function section(key, title, inner, open) {
@@ -661,6 +678,27 @@ function section(key, title, inner, open) {
     <summary><span>${esc(title)}</span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
     <div class="sec-body">${inner}</div>
   </details>`;
+}
+
+// when the record gives a countable strength (10 mg capsule) but no absolute dose,
+// say so plainly if the computed dose is not a whole number of those units
+function achieveLine(c, form, strength) {
+  const f = String(form || '').toLowerCase();
+  const noun = /capsule/.test(f) ? 'capsules' : /tablet|caplet/.test(f) ? 'tablets'
+    : /suppositor/.test(f) ? 'suppositories' : '';
+  if (!noun) return '';
+  const m = /^\s*([\d.]+)\s*(mg|mcg|g)\b/i.exec(String(strength || ''));
+  if (!m) return '';
+  const toMg = { mg: 1, g: 1000, mcg: 0.001 };
+  const perUnit = parseFloat(m[1]) * (toMg[m[2].toLowerCase()] || 0);
+  const doseUnit = toMg[c.unit];
+  if (!perUnit || !doseUnit) return '';
+  const lo = (c.low * doseUnit) / perUnit;
+  const hi = (c.high * doseUnit) / perUnit;
+  const step = noun === 'tablets' ? 0.5 : 1;
+  const whole = (v) => Math.abs(v - Math.round(v / step) * step) < 0.08;
+  if (whole(lo) && whole(hi)) return '';
+  return `<div class="ml-line" style="opacity:.85">Not a whole number of ${n(parseFloat(m[1]))} ${esc(m[2].toLowerCase())} ${esc(noun)} — see the source.</div>`;
 }
 
 function unitsLine(c, ud) {
@@ -673,7 +711,10 @@ function unitsLine(c, ud) {
   const hi = (c.high * doseUnit) / (ud.per_unit * perUnit);
   if (!isFinite(lo) || lo < 0.2 || hi > 40) return '';
   const noun = hi > 1.001 ? ud.noun : ud.noun.replace(/s$/, '');
-  return `<div class="ml-line">= ${rangeIso(Math.round(lo * 100) / 100, Math.round(hi * 100) / 100)} ${esc(noun)} <span style="opacity:.75">(${n(ud.per_unit)} ${esc(ud.per_unit_unit)} each)</span></div>`;
+  const whole = (v) => Math.abs(v - Math.round(v)) < 0.16;
+  const offLine = (whole(lo) && whole(hi)) ? ''
+    : `<div class="ml-line" style="opacity:.85">Not a whole number of ${esc(ud.noun)} at the available strength — see the source.</div>`;
+  return `<div class="ml-line">= ${rangeIso(Math.round(lo * 100) / 100, Math.round(hi * 100) / 100)} ${esc(noun)} <span style="opacity:.75">(${n(ud.per_unit)} ${esc(ud.per_unit_unit)} each)</span></div>${offLine}`;
 }
 
 async function renderResult(id) {
@@ -724,26 +765,49 @@ async function renderResult(id) {
   const groupKeys = (regsAll.length ? [...groups.keys()] : indList).filter(Boolean);
   if (!groupKeys.length) groupKeys.push('');
   const chipsRow = `<div class="chips" style="margin-bottom:9px">${(groupKeys.length ? groupKeys : ['']).map((x, i) => `<span class="chip${i === 0 ? ' on' : ''}">${esc(x || 'Dose')}</span>`).join('')}</div>`;
+  // never compute from a clause that is paediatric-only for an adult patient,
+  // and never compute from a field the page does not show
+  const blocked = !!calc.hs || (!!calc.po && PAED_CATS.indexOf(cat) < 0);
   const cards = [];
   groupKeys.forEach((k) => {
     const regs = groups.get(k) || [];
-    const fits = regs.filter((r) => PER_MODE[r.per] && regimenFits(r, cat));
+    const fits = blocked ? [] : regs.filter((r) => PER_MODE[r.per] && regimenFits(r, cat));
     fits.forEach((reg) => {
       const c = computeRegimen(reg, kg);
-      cards.push(`<div class="dose-card">
+      cards.push({ unit: c.unit, mode: c.mode, lo: c.low, hi: c.high, html: `<div class="dose-card">
           <div class="dl">${esc(MODE_HEAD[c.mode])}</div>
           <div class="dose-big">${rangeIso(c.low, c.high)} <small>${esc(unitAr(c.unit))}</small>${weightChip(kg)}</div>
           <div class="dose-freq">${esc(PER_TAG[c.mode])}${reg.frequency ? ' · ' + esc(reg.frequency) : ''}</div>
-          ${unitsLine(c, ud)}
+          ${unitsLine(c, ud)}${ud ? '' : achieveLine(c, f.form, f.strength)}
           <div class="calc-line">${esc(calcLine(reg, kg, c))}</div>
-        </div>`);
+        </div>` });
     });
   });
+  // a page that shows mg and mL together must satisfy mL x concentration = mg
+  let mlWarn = '';
+  const mlCards = cards.filter((c) => c.unit === 'ml');
+  const mgCards = cards.filter((c) => c.unit !== 'ml' && TO_MG[c.unit]);
+  const concMg = (conc && conc.per > 0 && TO_MG[conc.unit]) ? conc.per * TO_MG[conc.unit] : null;
+  if (mlCards.length && mgCards.length && concMg) {
+    const near = (a, b) => Math.abs(a - b) <= 0.1 * Math.max(Math.abs(b), 0.05) + 0.05;
+    let bad = false;
+    mlCards.forEach((c) => {
+      const same = mgCards.filter((m) => m.mode === c.mode);
+      if (!same.length) return;
+      const mgLo = Math.min(...same.map((m) => m.lo));
+      const mgHi = Math.max(...same.map((m) => m.hi));
+      if (!(near(c.lo, mgLo / concMg) && near(c.hi, mgHi / concMg))) { c.drop = true; bad = true; }
+    });
+    if (bad) mlWarn = `<div class="ml-line" style="opacity:.85">The source's volume figure doesn't match this strength — use the mg dose.</div>`;
+  }
+  const cardHtml = cards.filter((c) => !c.drop).map((c) => c.html).join('') + mlWarn;
   const refText = f.dose_text || '—';
-  const refInfo = refDoseLabel(refText);
+  const hidden = !!(calc.hs && calc.ref);
+  const refInfo = hidden ? { label: 'Source note — from the record', kind: 'note' } : refDoseLabel(refText);
+  const refBody = hidden ? calc.ref : refText;
   const refBlock = `<div class="lbox ref ${refInfo.kind}" style="margin-top:10px"><div class="lh">${ICON.source}<span>${esc(refInfo.label)}</span></div>
-      <div class="lb" dir="ltr" style="text-align:left">${esc(refText)}</div></div>`;
-  doseInner = chipsRow + cards.join('') + refBlock;
+      <div class="lb" dir="auto" style="text-align:left">${esc(refBody)}</div></div>`;
+  doseInner = chipsRow + cardHtml + refBlock;
 
   const compInner = `
     <div class="kv"><span>Generic</span><b>${esc(f.generic)}</b></div>
@@ -770,7 +834,7 @@ async function renderResult(id) {
     <div class="tags">
       <span class="tag">${esc(f.form)}</span>
       <span class="tag ltr">${esc(f.strength || '—')}</span>
-      ${cards.length
+      ${cardHtml && cardHtml.indexOf('dose-card') > -1
         ? `<button class="tag w" id="patientTag" style="border:0;cursor:pointer">${esc(patientLine())}</button>`
         : `<span class="tag">${esc(patientCatLabel(cat))} · reference only</span>`}
     </div>
@@ -985,6 +1049,7 @@ if (typeof module !== 'undefined' && module.exports) {
     state, search, decodeCat, decodeNames, computeRegimen, calcLine, concentration,
     mlFor, skel, norm, absoluteFromDetail, n, range, perAr, concText, BSA_RE,
     PER_MODE, PER_TAG, MODE_HEAD, WEIGHT_LIMIT_KG, freqDoses, unitAr, renderResult, boot,
+    regimenFits, PAED_CATS, refDoseLabel,
   };
 } else {
   window.addEventListener('hashchange', () => { window.scrollTo(0, 0); render(); });
