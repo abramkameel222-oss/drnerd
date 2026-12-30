@@ -665,6 +665,7 @@ async function renderResult(id) {
   const cat = patientCategory();
   const conc = concentration(f.strength);
   const ud = calc.unit_dose || null;
+  const adultDoses = calc.adult_doses || [];
   const indications = calc.indications || [];
 
   // one group per indication (most records have a single one)
@@ -694,6 +695,12 @@ async function renderResult(id) {
           <div class="calc-line">${esc(calcLine(reg, kg, c))}</div>
         </div>`;
       }).join('');
+    } else if (cat === 'adult' && adultDoses.length) {
+      inner = `<div class="dose-card">
+        <div class="dl">Adult dose — from source</div>
+        ${adultDoses.map((d) => `<div class="dose-big" style="font-size:26px;letter-spacing:0" dir="ltr">${esc(d.text)}</div>`).join('')}
+        <div class="calc-line">Verbatim from the record — not weight-based</div>
+      </div>`;
     } else if (ud) {
       inner = `<div class="dose-card">
         <div class="dl">Dose from source</div>
