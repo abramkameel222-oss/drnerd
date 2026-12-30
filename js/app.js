@@ -502,7 +502,7 @@ function patientLine() {
 }
 
 function rowCard(row) {
-  const multi = state.multi && state.multi[row.i];
+  const multi = !!row.multi;
   return `
     <a class="card" href="#/d/${row.canon}">
       <div class="cr">
@@ -525,7 +525,7 @@ function viewHome() {
       <div class="pf">
         <label for="ageSel">Patient</label>
         <select id="ageSel">
-          <option value="">Not selected</option>
+          <option value="">Auto from weight — ${esc(state.weight > WEIGHT_LIMIT_KG ? 'Adult' : 'Child')}</option>
           ${AGE_CATS.map(([k, label]) => `<option value="${k}"${state.ageCat === k ? ' selected' : ''}>${esc(label)}</option>`).join('')}
         </select>
       </div>
@@ -570,7 +570,7 @@ function renderList() {
       return state.letter === '#' ? !/[A-Z]/.test(ch) : ch === state.letter;
     });
   }
-  if (!rows.length) { box.innerHTML = `<div class="empty">No drugs in this selection.</div>`; return; }
+  if (!rows.length) { box.innerHTML = `<div class="empty">Nothing here — pick another letter or specialty.</div>`; return; }
   const shown = rows.slice(0, state.shown);
   box.innerHTML = `
     <div class="res-head"><span>${cnt(rows.length)} drug${rows.length === 1 ? '' : 's'}</span><span>${esc(state.specialty ? specEn(state.specialty) : 'All')}</span></div>
@@ -588,7 +588,7 @@ function renderResults() {
   const res = search(q);
   state.results = res.rows;
   if (!res.rows.length) {
-    box.innerHTML = `<div class="empty">No drug with that name.<br><span style="font-size:12.5px">Try part of the name or the generic name.</span></div>`;
+    box.innerHTML = `<div class="empty">Try another spelling.<br><span style="font-size:12.5px">Part of the trade or generic name works too.</span></div>`;
     return;
   }
   box.innerHTML = `
@@ -673,7 +673,7 @@ async function renderResult(id) {
     body.innerHTML = `<div class="err">Could not load this drug. Check the connection and try again.</div>`;
     return;
   }
-  if (!rec) { body.innerHTML = `<div class="err">No record with that id.</div>`; return; }
+  if (!rec) { body.innerHTML = `<div class="err">This entry could not be opened.</div>`; return; }
   const f = rec.f;
   const calc = rec.calc || {};
   const kg = state.weight;
@@ -709,40 +709,26 @@ async function renderResult(id) {
 
   let doseInner = '';
   const groupKeys = [...groups.keys()];
-  groupKeys.forEach((k, gi) => {
+  const chipsRow = `<div class="chips" style="margin-bottom:9px">${(groupKeys.length ? groupKeys : ['']).map((x, i) => `<span class="chip${i === 0 ? ' on' : ''}">${esc(x || 'Dose')}</span>`).join('')}</div>`;
+  const cards = [];
+  groupKeys.forEach((k) => {
     const regs = groups.get(k);
     const fits = regs.filter((r) => PER_MODE[r.per] && regimenFits(r, cat));
-    const chips = groupKeys.length > 1 ? `<div class="chips" style="margin-bottom:8px">${groupKeys.map((x) => `<span class="chip${x === k ? ' on' : ''}">${esc(x || 'Dose')}</span>`).join('')}</div>` : '';
-    let inner = '';
-    if (fits.length) {
-      inner = fits.map((reg) => {
-        const c = computeRegimen(reg, kg);
-        return `<div class="dose-card">
-          <div class="dl">${esc(MODE_HEAD[c.mode])}${c.mode === 'dose' ? '' : ''}</div>
+    fits.forEach((reg) => {
+      const c = computeRegimen(reg, kg);
+      cards.push(`<div class="dose-card">
+          <div class="dl">${esc(MODE_HEAD[c.mode])}</div>
           <div class="dose-big">${rangeIso(c.low, c.high)} <small>${esc(unitAr(c.unit))}</small>${weightChip(kg)}</div>
           <div class="dose-freq">${esc(PER_TAG[c.mode])}${reg.frequency ? ' · ' + esc(reg.frequency) : ''}</div>
           ${unitsLine(c, ud)}
           <div class="calc-line">${esc(calcLine(reg, kg, c))}</div>
-        </div>`;
-      }).join('');
-    } else if (cat === 'adult' && adultDoses.length) {
-      inner = `<div class="dose-card">
-        <div class="dl">Adult dose — from source</div>
-        ${adultDoses.map((d) => `<div class="dose-big" style="font-size:26px;letter-spacing:0" dir="ltr">${esc(d.text)}</div>`).join('')}
-        <div class="calc-line">Verbatim from the record — not weight-based</div>
-      </div>`;
-    } else if (ud) {
-      inner = `<div class="dose-card">
-        <div class="dl">Dose from source</div>
-        <div class="dose-big">${rangeIso(ud.units_low, ud.units_high)} <small>${esc(ud.noun)}</small></div>
-        <div class="calc-line">${n(ud.dose_low)}${ud.dose_high !== ud.dose_low ? '–' + n(ud.dose_high) : ''} ${esc(ud.dose_unit)} ÷ ${n(ud.per_unit)} ${esc(ud.per_unit_unit)} per ${esc(ud.noun.replace(/s$/, ''))}</div>
-      </div>`;
-    } else {
-      inner = `<div class="empty" style="text-align:left;padding:6px 0">No weight-based dose in this record.</div>`;
-    }
-    const clause = regs.length ? (regs[0].evidence || '') : '';
-    doseInner += `${gi ? '<div style="height:10px"></div>' : ''}${chips}${inner}${clause ? `<div class="clause">${esc(clause)}</div>` : ''}`;
+        </div>`);
+    });
   });
+  const refText = f.dose_text || '—';
+  const refBlock = `<div class="lbox" style="margin-top:10px"><div class="lh">${ICON.source}<span>${cards.length ? 'Reference dose text' : 'Reference dose'}</span></div>
+      <div class="lb" dir="ltr" style="text-align:left">${esc(refText)}</div></div>`;
+  doseInner = chipsRow + cards.join('') + refBlock;
 
   const compInner = `
     <div class="kv"><span>Generic</span><b>${esc(f.generic)}</b></div>
@@ -752,7 +738,7 @@ async function renderResult(id) {
 
   const adminInner = `
     <div class="kv"><span>Route</span><b>${esc(f.route_en || '—')}</b></div>
-    <div class="kv"><span>Frequency</span><b class="ltr">${esc(f.frequency || 'Not stated in source')}</b></div>
+    <div class="kv"><span>Frequency</span><b class="ltr">${esc(f.frequency || '—')}</b></div>
     ${f.note ? `<div class="lb" style="margin-top:6px">${esc(f.note)}</div>` : ''}`;
 
   const tradeNames = (calc.trade_names || []).filter((x) => x && x !== (f.brand_en || f.brand_ar));
