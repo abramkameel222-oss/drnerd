@@ -714,7 +714,7 @@ async function renderResult(id) {
   const chipsRow = `<div class="chips" style="margin-bottom:9px">${(groupKeys.length ? groupKeys : ['']).map((x, i) => `<span class="chip${i === 0 ? ' on' : ''}">${esc(x || 'Dose')}</span>`).join('')}</div>`;
   const cards = [];
   groupKeys.forEach((k) => {
-    const regs = groups.get(k);
+    const regs = groups.get(k) || [];
     const fits = regs.filter((r) => PER_MODE[r.per] && regimenFits(r, cat));
     fits.forEach((reg) => {
       const c = computeRegimen(reg, kg);
