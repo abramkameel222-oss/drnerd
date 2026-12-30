@@ -495,6 +495,18 @@ function patientCategory() {
   if (hit) return hit[2];
   return state.weight > WEIGHT_LIMIT_KG ? 'adult' : 'child';
 }
+function patientCatLabel(cat) {
+  return ({ neonate: 'Newborn', infant: 'Infant', child: 'Child', adolescent: 'Child', adult: 'Adult' })[cat] || 'Patient';
+}
+
+// what the source's own text says about the patient this dose belongs to
+function refDoseLabel(text) {
+  const t = String(text || '').toLowerCase();
+  if (/pa?ediatric|paediatric|infant|neonat|adolesc|\bchild|\bchildren/.test(t)) return { label: 'Reference dose — paediatric', kind: 'paed' };
+  if (/\bmg\s*\/\s*kg|per kg|weight[- ]based|\bkg\b/.test(t)) return { label: 'Reference dose — weight stated in source', kind: 'weight' };
+  return { label: 'Reference dose — adult / not weight-adjusted', kind: 'adult' };
+}
+
 function patientLine() {
   const parts = [`${n(state.weight)} kg`];
   if (state.ageCat) parts.push(ageCatLabel(state.ageCat).replace(/ \(.*\)/, ''));
@@ -728,7 +740,8 @@ async function renderResult(id) {
     });
   });
   const refText = f.dose_text || '—';
-  const refBlock = `<div class="lbox" style="margin-top:10px"><div class="lh">${ICON.source}<span>${cards.length ? 'Reference dose text' : 'Reference dose'}</span></div>
+  const refInfo = refDoseLabel(refText);
+  const refBlock = `<div class="lbox ref ${refInfo.kind}" style="margin-top:10px"><div class="lh">${ICON.source}<span>${esc(refInfo.label)}</span></div>
       <div class="lb" dir="ltr" style="text-align:left">${esc(refText)}</div></div>`;
   doseInner = chipsRow + cards.join('') + refBlock;
 
@@ -757,7 +770,9 @@ async function renderResult(id) {
     <div class="tags">
       <span class="tag">${esc(f.form)}</span>
       <span class="tag ltr">${esc(f.strength || '—')}</span>
-      <button class="tag w" id="patientTag" style="border:0;cursor:pointer">${esc(patientLine())}</button>
+      ${cards.length
+        ? `<button class="tag w" id="patientTag" style="border:0;cursor:pointer">${esc(patientLine())}</button>`
+        : `<span class="tag">${esc(patientCatLabel(cat))} · reference only</span>`}
     </div>
     <button class="more-btn" id="collapseAll" style="margin:6px 0 10px">Collapse all</button>
     ${section('comp', 'Composition', compInner, true)}
@@ -770,6 +785,9 @@ async function renderResult(id) {
     ${section('src', 'Source', f.source ? `<div class="lb" style="font-size:12.5px">${esc(f.source)}</div>` : '', false)}
     <p class="disclaimer">Reference aid only — the treating physician makes the final decision.</p>
   `;
+
+  const titleEl = document.querySelector('.page-title');
+  if (titleEl) titleEl.textContent = f.brand_en || f.brand_ar || 'Drug';
 
   const pTag = $('#patientTag');
   if (pTag) pTag.onclick = () => openPatientSheet(() => renderResult(id));
