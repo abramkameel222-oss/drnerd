@@ -634,6 +634,36 @@ function viewResultShell(id) {
   </div>`;
 }
 
+const PAED_CATS = ['neonate', 'infant', 'child', 'adolescent'];
+
+function regimenFits(reg, cat) {
+  const a = reg.age_category;
+  if (!a) return true;
+  if (PAED_CATS.indexOf(a) > -1) return PAED_CATS.indexOf(cat) > -1;
+  return true;
+}
+
+function section(key, title, inner, open) {
+  if (!inner) return '';
+  return `<details class="sec" data-sec="${key}"${open ? ' open' : ''}>
+    <summary><span>${esc(title)}</span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></summary>
+    <div class="sec-body">${inner}</div>
+  </details>`;
+}
+
+function unitsLine(c, ud) {
+  if (!ud || !ud.per_unit) return '';
+  const toMg = { mg: 1, g: 1000, mcg: 0.001 };
+  const doseUnit = toMg[c.unit];
+  const perUnit = toMg[ud.per_unit_unit];
+  if (!doseUnit || !perUnit) return '';
+  const lo = (c.low * doseUnit) / (ud.per_unit * perUnit);
+  const hi = (c.high * doseUnit) / (ud.per_unit * perUnit);
+  if (!isFinite(lo) || lo < 0.2 || hi > 40) return '';
+  const noun = hi > 1.001 ? ud.noun : ud.noun.replace(/s$/, '');
+  return `<div class="ml-line">= ${rangeIso(Math.round(lo * 100) / 100, Math.round(hi * 100) / 100)} ${esc(noun)} <span style="opacity:.75">(${n(ud.per_unit)} ${esc(ud.per_unit_unit)} each)</span></div>`;
+}
+
 async function renderResult(id) {
   const body = $('#resultBody');
   let rec;
