@@ -708,7 +708,9 @@ async function renderResult(id) {
   if (!groups.size) groups.set('', []);
 
   let doseInner = '';
-  const groupKeys = [...groups.keys()];
+  const indList = (calc.indications && calc.indications.length) ? calc.indications : (calc.indication ? [calc.indication] : []);
+  const groupKeys = (regsAll.length ? [...groups.keys()] : indList).filter(Boolean);
+  if (!groupKeys.length) groupKeys.push('');
   const chipsRow = `<div class="chips" style="margin-bottom:9px">${(groupKeys.length ? groupKeys : ['']).map((x, i) => `<span class="chip${i === 0 ? ' on' : ''}">${esc(x || 'Dose')}</span>`).join('')}</div>`;
   const cards = [];
   groupKeys.forEach((k) => {
